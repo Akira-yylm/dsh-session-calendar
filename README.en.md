@@ -20,7 +20,7 @@ Clicking a row opens that session, and the switch remembers your last choice.
 3. **Switching rules**: under the month title sits a full-width **First / Latest** segmented switch (about 160px per segment); it re-groups in place, the choice is remembered, and pressing the sidebar button again dismisses the card.
 4. A day with sessions is framed in **the colours of the workspaces involved under the active rule** (solid for one, a gradient for several), with one dot per workspace below; hovering names them and their counts.
 5. `‹` / `›` page months (landing on that month's earliest day with sessions); **Today** returns. With focus inside the card the **arrow keys** work as well: `←` `→` for a day, `↑` `↓` for a week, following the month when needed.
-6. Sessions are grouped in sidebar workspace order; the group glyph and every row's hairline use that workspace's colour, and each row shows title plus the time the active rule uses. The list header names the rule (by first prompt / by latest).
+6. Sessions are grouped in sidebar workspace order, and each group heading folds its rows when clicked (the fold state is remembered); the group glyph and every row's hairline use that workspace's colour, and each row shows title plus the time the active rule uses. The list header names the rule (by first prompt / by latest).
 7. Click a row to open that session in the conversation area; **the calendar stays open**, so you can keep picking from the same day.
 8. Dismiss with the active button again, a click outside, `Esc`, or a window resize.
 

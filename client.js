@@ -200,9 +200,13 @@ window.__ModuleLoader__.load({
       retry: '重试',
       untitled: '未命名会话',
       unknownWorkspace: '未归属工作区',
+      'emptyDay.first': '这一天没有创建会话',
+      'emptyDay.last': '这一天没有进行对话',
       emptyDay: '这一天没有创建会话',
       monthLabel: '{year}年{month}月',
       dayLabel: '{month}月{day}日 周{weekday}',
+      'dayWithCount.first': '{month}月{day}日，创建了 {count} 个会话',
+      'dayWithCount.last': '{month}月{day}日，有 {count} 个会话进行了对话',
       dayWithCount: '{month}月{day}日，创建了 {count} 个会话',
       dayCount: '共 {count} 个会话',
       'weekday.0': '日',
@@ -243,9 +247,13 @@ window.__ModuleLoader__.load({
       retry: 'Retry',
       untitled: 'Untitled session',
       unknownWorkspace: 'No workspace',
+      'emptyDay.first': 'No sessions were created on this day',
+      'emptyDay.last': 'No conversation took place on this day',
       emptyDay: 'No sessions were created on this day',
       monthLabel: '{monthName} {year}',
       dayLabel: '{weekday}, {monthName} {day}',
+      'dayWithCount.first': '{count} sessions were created on {monthName} {day}',
+      'dayWithCount.last': '{count} sessions had conversations on {monthName} {day}',
       dayWithCount: '{count} sessions were created on {monthName} {day}',
       dayCount: '{count} sessions',
       'weekday.0': 'Sun',
@@ -294,6 +302,9 @@ window.__ModuleLoader__.load({
      * the card now, not on the sidebar row.
      */
     let lastMode = 'first'
+
+    /** Workspace groups the reader folded shut, by group key. */
+    const collapsedGroups = new Set()
 
 
     let shared = { open: false, anchor: null, trigger: null }
@@ -726,6 +737,15 @@ window.__ModuleLoader__.load({
         lastMode = next
         setMode(next)
       }
+      const [collapsed, setCollapsed] = React.useState(() => new Set(collapsedGroups))
+      const toggleGroup = (key) => {
+        const next = new Set(collapsed)
+        if (next.has(key)) next.delete(key)
+        else next.add(key)
+        collapsedGroups.clear()
+        for (const value of next) collapsedGroups.add(value)
+        setCollapsed(next)
+      }
 
       const days = React.useMemo(
         () => indexDays(created.rows, sessionList, workspaceSnapshot, t, mode),
@@ -1023,7 +1043,7 @@ window.__ModuleLoader__.load({
                 className: classes.join(' '),
                 'aria-pressed': key === selected ? 'true' : 'false',
                 'aria-label': count > 0
-                  ? t('dayWithCount', {
+                  ? t('dayWithCount.' + mode, {
                     month: date.getMonth() + 1,
                     day: date.getDate(),
                     count,
@@ -1076,11 +1096,14 @@ window.__ModuleLoader__.load({
                 'div',
                 { className: 'sc-list' },
                 groups.length === 0
-                  ? h('div', { className: 'sc-note' }, h('span', null, t('emptyDay')))
-                  : groups.map((group) => h(
+                  ? h('div', { className: 'sc-note' }, h('span', null, t('emptyDay.' + mode)))
+                  : groups.map((group) => {
+                    const groupKey = group.key === '' ? '__none__' : group.key
+                    const folded = collapsed.has(groupKey)
+                    return h(
                     'section',
                     {
-                      key: group.key === '' ? '__none__' : group.key,
+                      key: groupKey,
                       // The Workspace's own colour drives the group glyph and
                       // the hairline around each of its rows, so the day list
                       // and the calendar dots speak one colour language.
@@ -1088,25 +1111,39 @@ window.__ModuleLoader__.load({
                       style: { '--sc-accent': colorOf(group.colorIndex) },
                     },
                     h(
-                      'div',
-                      { className: 'sc-groupHead' },
-                      h(FolderGlyph, { size: 13 }),
-                      h('span', { className: 'sc-groupTitle', title: group.title }, group.title),
-                      h('span', { className: 'sc-groupCount' }, String(group.items.length)),
-                    ),
-                    group.items.map((item) => h(
                       'button',
                       {
-                        key: item.id,
                         type: 'button',
-                        className: 'sc-row',
-                        title: item.title,
-                        onClick: () => { openFromList(item.id) },
+                        className: 'sc-groupHead',
+                        'aria-expanded': folded ? 'false' : 'true',
+                        title: group.title,
+                        onClick: () => { toggleGroup(groupKey) },
                       },
-                      h('span', { className: 'sc-rowTitle' }, item.title),
-                      h('span', { className: 'sc-rowTime' }, clockOf(item.time)),
-                    )),
-                  )),
+                      h(
+                        'span',
+                        { className: folded ? 'sc-groupChevron sc-groupChevronFolded' : 'sc-groupChevron' },
+                        h(ChevronGlyph, { size: 12, direction: 'right' }),
+                      ),
+                      h(FolderGlyph, { size: 13 }),
+                      h('span', { className: 'sc-groupTitle' }, group.title),
+                      h('span', { className: 'sc-groupCount' }, String(group.items.length)),
+                    ),
+                    folded
+                      ? null
+                      : group.items.map((item) => h(
+                        'button',
+                        {
+                          key: item.id,
+                          type: 'button',
+                          className: 'sc-row',
+                          title: item.title,
+                          onClick: () => { openFromList(item.id) },
+                        },
+                        h('span', { className: 'sc-rowTitle' }, item.title),
+                        h('span', { className: 'sc-rowTime' }, clockOf(item.time)),
+                      )),
+                    )
+                  }),
               ),
             ),
       )
@@ -1562,6 +1599,7 @@ window.__ModuleLoader__.load({
          Workspace, used by the group glyph and its rows' hairlines. */
       /* The Workspace heading stays pinned while its own rows scroll past, so
          a busy day never loses track of which group you are reading. */
+      /* The heading folds its group, like a workspace row in the sidebar. */
       .sc-groupHead {
         position: sticky;
         top: 0;
@@ -1569,11 +1607,34 @@ window.__ModuleLoader__.load({
         display: flex;
         align-items: center;
         gap: 5px;
-        padding: 7px 7px 3px;
+        width: 100%;
+        padding: 6px 7px 3px;
+        border: 0;
+        border-radius: 6px;
+        background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1));
         color: var(--dsw-alias-label-secondary);
+        font: inherit;
         font-size: 12px;
         font-weight: 600;
-        background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1));
+        text-align: left;
+        cursor: pointer;
+      }
+      .sc-groupHead:hover {
+        color: var(--dsw-alias-label-primary);
+      }
+      .sc-groupHead:focus-visible {
+        outline: 2px solid var(--dsw-focus-ring-color, var(--sc-calendar-accent));
+        outline-offset: -2px;
+      }
+      .sc-groupChevron {
+        flex: none;
+        display: inline-flex;
+        color: var(--dsw-alias-label-tertiary);
+        transform: rotate(90deg);
+        transition: transform 120ms ease;
+      }
+      .sc-groupChevronFolded {
+        transform: rotate(0deg);
       }
       .sc-groupHead svg {
         color: var(--sc-accent, currentColor);
