@@ -53,6 +53,22 @@ const SETTINGS_PATH = '/dsh-session-calendar/settings.json'
  * path, or `~` for the home directory) when someone wants the file somewhere
  * they back up.
  */
+/**
+ * The settings folder: a plain directory inside DSH's own home, named so it is
+ * obvious what it belongs to. It lives outside the plugin package and nothing in
+ * this plugin ever deletes it, so uninstalling or reinstalling never touches it.
+ */
+function settingsFolder() {
+  const home = process.env.DSH_HOME ?? homedir() + '/.dsh'
+  return home + '/会话日历配置文件'
+}
+
+/**
+ * Where the settings file lives.
+ *
+ * `DSH_SESSION_CALENDAR_SETTINGS` relocates it (an absolute path, or `~` for the
+ * home directory) when someone wants the file somewhere they back up.
+ */
 function settingsFile() {
   const override = typeof process.env.DSH_SESSION_CALENDAR_SETTINGS === 'string'
     ? process.env.DSH_SESSION_CALENDAR_SETTINGS.trim()
@@ -62,19 +78,41 @@ function settingsFile() {
     if (override.startsWith('~/')) return homedir() + override.slice(1)
     return override
   }
+  return settingsFolder() + '/settings.json'
+}
+
+/** Where 2.0.0's earlier builds kept the same payload; read once, then migrated. */
+function legacySettingsFile() {
   const home = process.env.DSH_HOME ?? homedir() + '/.dsh'
   return home + '/storages/session-calendar/settings.json'
 }
 
-/** The stored settings, or null when nothing has been saved yet. */
-async function readSettingsFile() {
+/** Parse one settings file, or null when it is missing or unreadable. */
+async function readOneSettingsFile(file) {
   try {
-    const text = await readFile(settingsFile(), 'utf8')
-    const parsed = JSON.parse(text)
+    const parsed = JSON.parse(await readFile(file, 'utf8'))
     return parsed !== null && typeof parsed === 'object' ? parsed : null
   } catch {
     return null
   }
+}
+
+async function readSettingsFile() {
+  const current = await readOneSettingsFile(settingsFile())
+  if (current !== null) return current
+  // A file written by the previous build moves to the named folder on first read.
+  if (settingsFile() !== legacySettingsFile()) {
+    const older = await readOneSettingsFile(legacySettingsFile())
+    if (older !== null) {
+      try {
+        await writeSettingsFile(older)
+      } catch {
+        // Reading still works; the copy is only a migration convenience.
+      }
+      return older
+    }
+  }
+  return null
 }
 
 /** Write atomically: a crash mid-write must not leave a half file behind. */
