@@ -1609,7 +1609,14 @@ window.__ModuleLoader__.load({
           const parts = selected.split('-')
           const next = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]) + step)
           setSelected(dayKeyOf(next))
-          if (!sameMonth(month, next)) setMonth(monthStartOf(next))
+          if (!sameMonth(month, next)) {
+            setMonth(monthStartOf(next))
+            // The focused date button belongs to the month being replaced, so it
+            // is unmounted and focus would fall back to the document body — the
+            // next arrow key would then look like it came from outside the card.
+            // Move focus to the card itself before the grid re-renders.
+            card.focus({ preventScroll: true })
+          }
         }
         document.addEventListener('keydown', onArrow)
         return () => { document.removeEventListener('keydown', onArrow) }
