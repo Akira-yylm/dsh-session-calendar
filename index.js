@@ -44,6 +44,9 @@ const ROUTE_PATH = '/dsh-session-calendar/created.json'
  */
 const SETTINGS_PATH = '/dsh-session-calendar/settings.json'
 
+/** Largest settings payload accepted; photos ride inside it as data URLs. */
+const MAX_SETTINGS_BYTES = 8_000_000
+
 /**
  * Where the settings file lives.
  *
@@ -292,35 +295,71 @@ export function apply(ctx) {
     () => ctx.webServer.register({
       kind: 'exact',
       path: SETTINGS_PATH,
-      resource: async (request, peer) => {
-        if (peer !== undefined && peer.principal?.kind !== 'owner') {
-          return new Response(null, { status: 403 })
+      /**
+       * A `handler` route, not a `resource`: the web carrier answers 405 to
+       * every method but GET/HEAD on resource routes, and saving the look needs
+       * a PUT. The handler owns the whole exchange, so it reads the body itself.
+       */
+      handler: async (request, response) => {
+        const method = request.method ?? 'GET'
+        const sendJson = (status, value) => {
+          const body = JSON.stringify(value)
+          response.writeHead(status, {
+            'content-type': 'application/json; charset=utf-8',
+            'cache-control': 'no-store',
+            'content-length': Buffer.byteLength(body),
+          })
+          response.end(body)
         }
-        const method = request.method
         if (method === 'GET' || method === 'HEAD') {
-          return json({ version: 1, settings: await readSettingsFile() })
+          let stored = null
+          try {
+            stored = await readSettingsFile()
+          } catch {
+            stored = null
+          }
+          const body = JSON.stringify({ version: 1, settings: stored })
+          response.writeHead(200, {
+            'content-type': 'application/json; charset=utf-8',
+            'cache-control': 'no-store',
+            'content-length': Buffer.byteLength(body),
+          })
+          response.end(method === 'HEAD' ? undefined : body)
+          return
         }
         if (method === 'PUT' || method === 'POST') {
-          let body
+          const chunks = []
+          let size = 0
+          for await (const chunk of request) {
+            size += chunk.length
+            if (size > MAX_SETTINGS_BYTES) {
+              response.writeHead(413, { 'content-type': 'application/json; charset=utf-8' })
+              response.end(JSON.stringify({ version: 1, error: 'too large' }))
+              return
+            }
+            chunks.push(chunk)
+          }
+          let parsed
           try {
-            body = await request.json()
+            parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'))
           } catch {
-            return json({ version: 1, error: 'invalid JSON' }, 400)
+            sendJson(400, { version: 1, error: 'invalid JSON' })
+            return
           }
-          if (body === null || typeof body !== 'object' || Array.isArray(body)) {
-            return json({ version: 1, error: 'expected an object' }, 400)
-          }
-          if (JSON.stringify(body).length > 8_000_000) {
-            return json({ version: 1, error: 'too large' }, 413)
+          if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            sendJson(400, { version: 1, error: 'expected an object' })
+            return
           }
           try {
-            await writeSettingsFile(body)
-            return json({ version: 1, ok: true })
+            await writeSettingsFile(parsed)
+            sendJson(200, { version: 1, ok: true })
           } catch (error) {
-            return json({ version: 1, error: error instanceof Error ? error.message : String(error) }, 500)
+            sendJson(500, { version: 1, error: error instanceof Error ? error.message : String(error) })
           }
+          return
         }
-        return new Response(null, { status: 405, headers: { allow: 'GET, HEAD, PUT, POST' } })
+        response.writeHead(405, { allow: 'GET, HEAD, PUT, POST' })
+        response.end()
       },
     }),
     'session-calendar: settings route',
