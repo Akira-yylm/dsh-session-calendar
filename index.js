@@ -44,8 +44,24 @@ const ROUTE_PATH = '/dsh-session-calendar/created.json'
  */
 const SETTINGS_PATH = '/dsh-session-calendar/settings.json'
 
-/** Where the settings file lives: stable across runs, beside DSH's own storage. */
+/**
+ * Where the settings file lives.
+ *
+ * Deliberately outside the plugin package and outside the browser: uninstalling
+ * or reinstalling the plugin never touches `~/.dsh`, so a reinstall finds the
+ * file on its own. `DSH_SESSION_CALENDAR_SETTINGS` relocates it (an absolute
+ * path, or `~` for the home directory) when someone wants the file somewhere
+ * they back up.
+ */
 function settingsFile() {
+  const override = typeof process.env.DSH_SESSION_CALENDAR_SETTINGS === 'string'
+    ? process.env.DSH_SESSION_CALENDAR_SETTINGS.trim()
+    : ''
+  if (override !== '') {
+    if (override === '~') return homedir() + '/settings.json'
+    if (override.startsWith('~/')) return homedir() + override.slice(1)
+    return override
+  }
   const home = process.env.DSH_HOME ?? homedir() + '/.dsh'
   return home + '/storages/session-calendar/settings.json'
 }
