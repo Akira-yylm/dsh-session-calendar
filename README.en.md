@@ -24,6 +24,15 @@ Clicking a row opens that session, and the switch remembers your last choice.
 7. Click a row to open that session in the conversation area; **the calendar stays open**, so you can keep picking from the same day.
 8. Dismiss with the active button again, a click outside, `Esc`, or a window resize.
 
+## Appearance
+
+The cog beside the month opens the look editor, attached flush to the calendar's side (to the left when there is no room on the right):
+
+- **Background**: `Default` keeps the host's own menu surface; `Colour` offers any colour with a 0–100% opacity; `Photo` takes a local image (downscaled to 1600px, kept on this machine) with its own opacity.
+- **Workspace colours**: the colour family is an editable list — a picker plus a hex field per colour, add or remove (2–12). The derivation rule is unchanged (step through evenly when the count divides, otherwise resample along the family); only the family is yours now.
+- **Profiles**: edits apply live; save to the current profile, save as a new one, delete, and switch between them in the dropdown. Each section has its own "reset", returning to the 1.1.2 defaults.
+- Settings stay in this browser's localStorage: nothing is uploaded and no session is written.
+
 ## Workspace colours
 
 The calendar dots, each day's frame, the group glyph, and each session row's hairline share **one colour per workspace**, so the month grid itself says which workspace created sessions on which day.

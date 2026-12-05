@@ -47,6 +47,14 @@ window.__ModuleLoader__.load({
      */
     const PALETTE = ['#FC757B', '#F97F5F', '#FAA26F', '#FDCD94', '#FEE199', '#B0D6A9', '#65BDBA', '#3C9BC9']
 
+    /** The background the card ships with: the host's own menu surface. */
+    const DEFAULT_BACKGROUND = { mode: 'default', color: '#F8F9FA', alpha: 94, image: '', imageAlpha: 60 }
+
+    /** One complete look: a background plus the colour family. */
+    function defaultSettings() {
+      return { background: { ...DEFAULT_BACKGROUND }, palette: PALETTE.slice() }
+    }
+
     // ---------------------------------------------------------------------
     // Workspace colours.
     //
@@ -88,15 +96,15 @@ window.__ModuleLoader__.load({
      * through {@link PALETTE}, so `size === PALETTE.length` returns the eight
      * chosen colours unchanged and any other size is the same family resampled.
      */
-    function familyStops(size) {
-      const last = PALETTE.length - 1
+    function familyStops(size, palette = PALETTE) {
+      const last = palette.length - 1
       const stops = []
       for (let index = 0; index < size; index += 1) {
         const position = size <= 1 ? 0 : (index / (size - 1)) * last
         const lower = Math.min(Math.floor(position), last - 1)
         const fraction = position - lower
-        const from = toRgb(PALETTE[lower])
-        const to = toRgb(PALETTE[lower + 1])
+        const from = toRgb(palette[lower])
+        const to = toRgb(palette[lower + 1])
         stops.push(toHex([
           from[0] + (to[0] - from[0]) * fraction,
           from[1] + (to[1] - from[1]) * fraction,
@@ -107,17 +115,17 @@ window.__ModuleLoader__.load({
     }
 
     /** The colours for `count` Workspaces, in Workspace order. */
-    function workspacePalette(count) {
+    function workspacePalette(count, palette = PALETTE) {
       if (count <= 0) return []
-      if (count <= PALETTE.length && PALETTE.length % count === 0) {
-        const step = PALETTE.length / count
+      if (count <= palette.length && palette.length % count === 0) {
+        const step = palette.length / count
         const picked = []
-        for (let index = 0; index < count; index += 1) picked.push(PALETTE[index * step])
+        for (let index = 0; index < count; index += 1) picked.push(palette[index * step])
         return picked
       }
-      let size = PALETTE.length
+      let size = palette.length
       while (size % count !== 0) size += 1
-      const stops = familyStops(size)
+      const stops = familyStops(size, palette)
       const picked = []
       for (let index = 0; index < count; index += 1) {
         const position = count === 1 ? 0 : (index * (size - 1)) / (count - 1)
@@ -128,9 +136,10 @@ window.__ModuleLoader__.load({
 
     /** Memoised `workspacePalette`, because it runs on every render. */
     const paletteCache = new Map()
-    function paletteFor(count) {
-      if (!paletteCache.has(count)) paletteCache.set(count, workspacePalette(count))
-      return paletteCache.get(count)
+    function paletteFor(count, palette = PALETTE) {
+      const key = count + '|' + palette.join(',')
+      if (!paletteCache.has(key)) paletteCache.set(key, workspacePalette(count, palette))
+      return paletteCache.get(key)
     }
 
     /**
@@ -191,6 +200,29 @@ window.__ModuleLoader__.load({
       'mode.last': '最近',
       'mode.switch': '按第一次对话时间 / 按最近一次对话时间',
       close: '关闭会话日历',
+      settings: '外观设置',
+      background: '背景',
+      bgDefault: '默认',
+      bgColor: '纯色',
+      bgImage: '照片',
+      color: '颜色',
+      opacity: '透明度',
+      pickImage: '选择本地照片',
+      replaceImage: '更换照片',
+      removeImage: '移除照片',
+      resetBackground: '恢复默认背景',
+      palette: '工作区色系',
+      resetPalette: '恢复默认色系',
+      addColor: '添加一个颜色',
+      removeColor: '删除这个颜色',
+      paletteHint: '工作区颜色由这个色系推导：工作区数量能整除色数时等距取色，否则沿色系重采样到能整除的长度。',
+      profiles: '配置',
+      saveProfile: '保存到当前配置',
+      saveAsProfile: '另存为',
+      deleteProfile: '删除配置',
+      profileName: '新配置名称',
+      untitledProfile: '未命名配置',
+      profilesHint: '改动即时生效；保存后可以在多个配置之间切换。这些设置只保存在本机这个浏览器里。',
       today: '今天',
       prevMonth: '上个月',
       nextMonth: '下个月',
@@ -238,6 +270,29 @@ window.__ModuleLoader__.load({
       'mode.last': 'Latest',
       'mode.switch': 'Group by first prompt or by latest conversation',
       close: 'Close the session calendar',
+      settings: 'Appearance',
+      background: 'Background',
+      bgDefault: 'Default',
+      bgColor: 'Colour',
+      bgImage: 'Photo',
+      color: 'Colour',
+      opacity: 'Opacity',
+      pickImage: 'Choose a local photo',
+      replaceImage: 'Replace the photo',
+      removeImage: 'Remove the photo',
+      resetBackground: 'Reset the background',
+      palette: 'Workspace colours',
+      resetPalette: 'Reset the colours',
+      addColor: 'Add a colour',
+      removeColor: 'Remove this colour',
+      paletteHint: 'Workspace colours derive from this family: when the count divides evenly the family is stepped through, otherwise it is resampled to a length that does.',
+      profiles: 'Profiles',
+      saveProfile: 'Save to this profile',
+      saveAsProfile: 'Save as',
+      deleteProfile: 'Delete profile',
+      profileName: 'New profile name',
+      untitledProfile: 'Untitled profile',
+      profilesHint: 'Edits apply live; saved profiles can be switched between. These settings stay in this browser on this machine.',
       today: 'Today',
       prevMonth: 'Previous month',
       nextMonth: 'Next month',
@@ -306,6 +361,106 @@ window.__ModuleLoader__.load({
     /** Workspace groups the reader folded shut, by group key. */
     const collapsedGroups = new Set()
 
+
+    // ---------------------------------------------------------------------
+    // Custom looks.
+    //
+    // Two things are adjustable: the card's own background (a colour with an
+    // opacity, or a local photo with an opacity) and the colour family every
+    // Workspace colour derives from. Both ship with the values above as the
+    // default, and a reader can keep several named profiles.
+    // ---------------------------------------------------------------------
+
+    const SETTINGS_KEY = 'dsh-session-calendar/settings/v1'
+
+    /** `{ active, draft, profiles }`; the draft is what the UI shows. */
+    let settingsState = { active: '默认', draft: defaultSettings(), profiles: {} }
+    const settingsListeners = new Set()
+    let settingsLoaded = false
+
+    /** Clamp a stored look into the shape the UI expects. */
+    function normaliseSettings(raw) {
+      const fallback = defaultSettings()
+      if (raw === null || typeof raw !== 'object') return fallback
+      const background = raw.background !== null && typeof raw.background === 'object' ? raw.background : {}
+      const mode = background.mode === 'color' || background.mode === 'image' ? background.mode : 'default'
+      const palette = Array.isArray(raw.palette)
+        ? raw.palette.map((value) => String(value)).filter((value) => /^#[0-9a-fA-F]{6}$/.test(value)).slice(0, 12)
+        : []
+      return {
+        background: {
+          mode,
+          color: /^#[0-9a-fA-F]{6}$/.test(String(background.color)) ? String(background.color) : fallback.background.color,
+          alpha: Number.isFinite(background.alpha) ? Math.max(0, Math.min(100, Math.round(background.alpha))) : fallback.background.alpha,
+          image: typeof background.image === 'string' ? background.image : '',
+          imageAlpha: Number.isFinite(background.imageAlpha)
+            ? Math.max(0, Math.min(100, Math.round(background.imageAlpha)))
+            : fallback.background.imageAlpha,
+        },
+        palette: palette.length >= 2 ? palette : fallback.palette,
+      }
+    }
+
+    function readSettings() {
+      if (settingsLoaded) return
+      settingsLoaded = true
+      try {
+        const raw = window.localStorage.getItem(SETTINGS_KEY)
+        if (raw === null) return
+        const parsed = JSON.parse(raw)
+        const profiles = {}
+        if (parsed !== null && typeof parsed === 'object' && parsed.profiles !== null && typeof parsed.profiles === 'object') {
+          for (const [name, value] of Object.entries(parsed.profiles)) {
+            if (typeof name === 'string' && name !== '') profiles[name] = normaliseSettings(value)
+          }
+        }
+        settingsState = {
+          active: typeof parsed?.active === 'string' && parsed.active !== '' ? parsed.active : '默认',
+          draft: normaliseSettings(parsed?.draft),
+          profiles,
+        }
+      } catch {
+        // Unreadable storage keeps the defaults; nothing else to do.
+      }
+    }
+
+    let persistTimer = null
+
+    /** Write the look back, coalesced: dragging a colour fires many changes. */
+    function persistSettings() {
+      if (persistTimer !== null) return
+      persistTimer = window.setTimeout(() => {
+        persistTimer = null
+        try {
+          window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settingsState))
+        } catch {
+          // A full or blocked store only costs persistence.
+        }
+      }, 250)
+    }
+
+    function publishSettings(next) {
+      settingsState = next
+      persistSettings()
+      for (const listener of settingsListeners) listener()
+    }
+
+    function subscribeSettings(listener) {
+      readSettings()
+      settingsListeners.add(listener)
+      return () => { settingsListeners.delete(listener) }
+    }
+
+    /** The look currently in effect (the draft; unedited it is the default). */
+    function useSettings() {
+      return React.useSyncExternalStore(subscribeSettings, () => settingsState)
+    }
+
+    function updateSettings(mutate) {
+      readSettings()
+      const next = mutate({ ...settingsState, draft: { ...settingsState.draft } })
+      publishSettings(next)
+    }
 
     let shared = { open: false, anchor: null, trigger: null }
     const listeners = new Set()
@@ -406,6 +561,22 @@ window.__ModuleLoader__.load({
           stroke: 'currentColor',
           strokeWidth: 1.7,
           strokeLinecap: 'round',
+        }),
+      )
+    }
+
+    /** A cog: the settings entry beside the month. */
+    function GearGlyph({ size = 14 }) {
+      return h(
+        'svg',
+        glyphProps(size),
+        h('circle', {
+          cx: 12, cy: 12, r: 3.4,
+          fill: 'none', stroke: 'currentColor', strokeWidth: 1.6,
+        }),
+        h('circle', {
+          cx: 12, cy: 12, r: 7.8,
+          fill: 'none', stroke: 'currentColor', strokeWidth: 2.1, strokeDasharray: '2.2 2.5',
         }),
       )
     }
@@ -727,6 +898,7 @@ window.__ModuleLoader__.load({
       const workspaceSnapshot = useWorkspaces((snapshot) => snapshot)
       const created = useCreated()
       const cardRef = React.useRef(null)
+      const sideRef = React.useRef(null)
       // Captured before the shared sheet clears its trigger on close.
       const triggerRef = React.useRef(shared.trigger)
       const todayKey = dayKeyOf(new Date())
@@ -756,7 +928,10 @@ window.__ModuleLoader__.load({
         && Array.isArray(workspaceSnapshot.items))
         ? workspaceSnapshot.items.length
         : 0
-      const palette = React.useMemo(() => paletteFor(workspaceCount), [workspaceCount])
+      const settings = useSettings()
+      const look = settings.draft
+      const palette = React.useMemo(() => paletteFor(workspaceCount, look.palette), [workspaceCount, look.palette])
+      const [settingsOpen, setSettingsOpen] = React.useState(false)
       /** One Workspace's colour, or the quiet tertiary tone for an orphan group. */
       const colorOf = (colorIndex) => (colorIndex >= 0 && palette[colorIndex] !== undefined
         ? palette[colorIndex]
@@ -806,7 +981,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         const card = cardRef.current
         if (card === null || card === undefined) return
-        const selector = '.sc-navBtn, .sc-today, .sc-seg'
+        const selector = '.sc-navBtn, .sc-today, .sc-seg, .sc-gearBtn'
         let current = null
         const clear = () => {
           if (current === null) return
@@ -834,14 +1009,21 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         const onPointerDown = (event) => {
           const card = cardRef.current
+          const side = sideRef.current
           const target = event.target
           if (card !== null && card !== undefined && target instanceof Node && card.contains(target)) return
+          if (side !== null && side !== undefined && target instanceof Node && side.contains(target)) return
           const trigger = shared.trigger
           if (trigger !== null && trigger !== undefined && target instanceof Node && trigger.contains(target)) return
           closeShared()
         }
         const onKeyDown = (event) => {
           if (event.key !== 'Escape') return
+          if (settingsOpen) {
+            event.preventDefault()
+            setSettingsOpen(false)
+            return
+          }
           // Focus starts on the card, so a focused Escape belongs to it. When
           // focus wandered outside, the page's own Escape handling stays intact.
           const card = cardRef.current
@@ -859,7 +1041,7 @@ window.__ModuleLoader__.load({
           document.removeEventListener('keydown', onKeyDown, true)
           window.removeEventListener('resize', onResize)
         }
-      }, [])
+      }, [settingsOpen])
 
       /**
        * Arrow keys walk the selection: left/right by a day, up/down by a week.
@@ -874,7 +1056,8 @@ window.__ModuleLoader__.load({
           const card = cardRef.current
           if (card === null || card === undefined) return
           const active = document.activeElement
-          const inCard = active !== null && (active === card || card.contains(active))
+          const side = sideRef.current
+          const inCard = active !== null && (active === card || card.contains(active) || (side !== null && side !== undefined && side.contains(active)))
           if (!inCard) return
           if (active instanceof HTMLElement
             && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) return
@@ -931,7 +1114,23 @@ window.__ModuleLoader__.load({
         weekday: t('weekday.' + selectedDate.getDay()),
       })
 
+      // The look the reader picked: a plain colour wash or a local photo layered
+      // under the card's own surface, plus the colour family below.
+      const background = look.background
+      const backgroundStyle = background.mode === 'color'
+        ? { background: 'color-mix(in srgb, ' + background.color + ' ' + background.alpha + '%, transparent)' }
+        : { '--sc-bg-image': background.image === '' ? 'none' : 'url("' + background.image + '")', '--sc-bg-alpha': String(background.imageAlpha / 100) }
+      const cardStyle = {
+        left: geometry.left + 'px',
+        width: geometry.width + 'px',
+        height: geometry.height + 'px',
+        ...backgroundStyle,
+      }
+
       return h(
+        React.Fragment,
+        null,
+        h(
         'div',
         {
           ref: cardRef,
@@ -939,15 +1138,29 @@ window.__ModuleLoader__.load({
           className: 'sc-card',
           role: 'dialog',
           'data-mode': mode,
+          'data-bg': background.mode,
           'aria-label': t('panel') + ' · ' + t('mode.' + mode),
           tabIndex: -1,
-          style: {
-            left: geometry.left + 'px',
-            width: geometry.width + 'px',
-            height: geometry.height + 'px',
-          },
+          style: cardStyle,
         },
-        h('div', { className: 'sc-title' }, monthLabel),
+        h(
+          'div',
+          { className: 'sc-titleRow' },
+          h('span', { className: 'sc-titleSpacer' }),
+          h('span', { className: 'sc-title' }, monthLabel),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'sc-gearBtn',
+              'aria-label': t('settings'),
+              'aria-expanded': settingsOpen ? 'true' : 'false',
+              title: t('settings'),
+              onClick: () => { setSettingsOpen(!settingsOpen) },
+            },
+            h(GearGlyph, { size: 14 }),
+          ),
+        ),
         h(
           'header',
           { className: 'sc-head' },
@@ -1146,6 +1359,303 @@ window.__ModuleLoader__.load({
                   }),
               ),
             ),
+        ),
+        settingsOpen
+          ? h(SettingsPanel, {
+            t,
+            geometry,
+            settings,
+            panelRef: sideRef,
+            onClose: () => { setSettingsOpen(false) },
+          })
+          : null,
+      )
+    }
+
+    /**
+     * The look editor, attached flush to the calendar's side.
+     *
+     * Two sections — the card's background (default surface, a colour wash or a
+     * local photo, each with its own opacity) and the colour family every
+     * Workspace colour is derived from — plus named profiles the reader can keep
+     * and switch between. Edits apply live and persist as the working draft.
+     */
+    function SettingsPanel(props) {
+      const { t, geometry, settings, onClose, panelRef } = props
+      const look = settings.draft
+      const background = look.background
+      const panelWidth = 300
+      const viewportWidth = typeof window === 'undefined' ? 1440 : window.innerWidth
+      const cardRight = geometry.left + geometry.width
+      const onRight = cardRight + panelWidth <= viewportWidth - 8
+      const left = onRight ? cardRight : Math.max(8, geometry.left - panelWidth)
+      const [nameDraft, setNameDraft] = React.useState('')
+
+      const patchBackground = (patch) => updateSettings((state) => ({
+        ...state,
+        draft: { ...state.draft, background: { ...state.draft.background, ...patch } },
+      }))
+      const patchPalette = (palette) => updateSettings((state) => ({
+        ...state,
+        draft: { ...state.draft, palette },
+      }))
+
+      const pickImage = (event) => {
+        const file = event.target.files !== null && event.target.files !== undefined ? event.target.files[0] : undefined
+        if (file === undefined || file === null) return
+        const reader = new FileReader()
+        reader.onload = () => {
+          const image = new Image()
+          image.onload = () => {
+            // Downscale before storing: a full-resolution photo would blow the
+            // local storage quota for no visible gain inside a 360px card.
+            const scale = Math.min(1, 1600 / Math.max(image.width, image.height))
+            const canvas = document.createElement('canvas')
+            canvas.width = Math.max(1, Math.round(image.width * scale))
+            canvas.height = Math.max(1, Math.round(image.height * scale))
+            const context = canvas.getContext('2d')
+            if (context !== null) context.drawImage(image, 0, 0, canvas.width, canvas.height)
+            patchBackground({ mode: 'image', image: canvas.toDataURL('image/jpeg', 0.82) })
+          }
+          image.src = String(reader.result)
+        }
+        reader.readAsDataURL(file)
+      }
+
+      const saveProfile = () => updateSettings((state) => ({
+        ...state,
+        profiles: { ...state.profiles, [state.active]: state.draft },
+      }))
+      const saveAsProfile = () => updateSettings((state) => {
+        const name = nameDraft.trim() === '' ? t('untitledProfile') : nameDraft.trim()
+        return { ...state, active: name, profiles: { ...state.profiles, [name]: state.draft } }
+      })
+      const removeProfile = () => updateSettings((state) => {
+        const profiles = { ...state.profiles }
+        delete profiles[state.active]
+        return { ...state, active: '默认', profiles }
+      })
+      const switchProfile = (event) => {
+        const name = event.target.value
+        updateSettings((state) => ({
+          ...state,
+          active: name,
+          draft: name === '默认' ? defaultSettings() : (state.profiles[name] !== undefined ? state.profiles[name] : defaultSettings()),
+        }))
+      }
+
+      const profileNames = ['默认', ...Object.keys(settings.profiles).filter((name) => name !== '默认')]
+
+      return h(
+        'aside',
+        {
+          ref: panelRef,
+          className: onRight ? 'sc-side' : 'sc-side sc-sideLeft',
+          role: 'dialog',
+          'aria-label': t('settings'),
+          style: { left: left + 'px', width: panelWidth + 'px', height: geometry.height + 'px' },
+        },
+        h(
+          'div',
+          { className: 'sc-sideHead' },
+          h('span', { className: 'sc-sideTitle' }, t('settings')),
+          h('button', {
+            type: 'button',
+            className: 'sc-sideClose',
+            'aria-label': t('close'),
+            title: t('close'),
+            onClick: onClose,
+          }, h(CloseGlyph)),
+        ),
+        h(
+          'div',
+          { className: 'sc-sideBody' },
+          // ---- background ----
+          h('section', { className: 'sc-section' },
+            h('div', { className: 'sc-sectionTitle' }, t('background')),
+            h(
+              'div',
+              { className: 'sc-tabs' },
+              [['default', t('bgDefault')], ['color', t('bgColor')], ['image', t('bgImage')]].map(([value, label]) => h(
+                'button',
+                {
+                  key: value,
+                  type: 'button',
+                  className: 'sc-tab',
+                  'aria-pressed': background.mode === value ? 'true' : 'false',
+                  onClick: () => { patchBackground({ mode: value }) },
+                },
+                label,
+              )),
+            ),
+            background.mode === 'color'
+              ? h(
+                React.Fragment,
+                null,
+                h('label', { className: 'sc-field' },
+                  h('span', { className: 'sc-label' }, t('color')),
+                  h('input', {
+                    type: 'color',
+                    className: 'sc-colorInput',
+                    value: background.color,
+                    onChange: (event) => { patchBackground({ color: event.target.value.toUpperCase() }) },
+                  }),
+                  h('input', {
+                    type: 'text',
+                    className: 'sc-hexInput',
+                    value: background.color,
+                    spellCheck: false,
+                    onChange: (event) => {
+                      const value = event.target.value.trim()
+                      if (/^#[0-9a-fA-F]{6}$/.test(value)) patchBackground({ color: value.toUpperCase() })
+                    },
+                  }),
+                ),
+                h('label', { className: 'sc-field' },
+                  h('span', { className: 'sc-label' }, t('opacity')),
+                  h('input', {
+                    type: 'range',
+                    className: 'sc-range',
+                    min: 0,
+                    max: 100,
+                    value: background.alpha,
+                    onChange: (event) => { patchBackground({ alpha: Number(event.target.value) }) },
+                  }),
+                  h('span', { className: 'sc-value' }, background.alpha + '%'),
+                ),
+              )
+              : null,
+            background.mode === 'image'
+              ? h(
+                React.Fragment,
+                null,
+                h('label', { className: 'sc-field sc-fieldFile' },
+                  h('span', { className: 'sc-label' }, background.image === '' ? t('pickImage') : t('replaceImage')),
+                  h('input', { type: 'file', accept: 'image/*', className: 'sc-file', onChange: pickImage }),
+                ),
+                background.image === ''
+                  ? null
+                  : h(
+                    React.Fragment,
+                    null,
+                    h('div', { className: 'sc-photo', style: { backgroundImage: 'url("' + background.image + '")' } }),
+                    h('label', { className: 'sc-field' },
+                      h('span', { className: 'sc-label' }, t('opacity')),
+                      h('input', {
+                        type: 'range',
+                        className: 'sc-range',
+                        min: 0,
+                        max: 100,
+                        value: background.imageAlpha,
+                        onChange: (event) => { patchBackground({ imageAlpha: Number(event.target.value) }) },
+                      }),
+                      h('span', { className: 'sc-value' }, background.imageAlpha + '%'),
+                    ),
+                    h('button', {
+                      type: 'button',
+                      className: 'sc-btn',
+                      onClick: () => { patchBackground({ image: '', mode: 'default' }) },
+                    }, t('removeImage')),
+                  ),
+              )
+              : null,
+            h('button', {
+              type: 'button',
+              className: 'sc-btn sc-btnWide',
+              onClick: () => { patchBackground({ ...DEFAULT_BACKGROUND }) },
+            }, t('resetBackground')),
+          ),
+          // ---- colour family ----
+          h('section', { className: 'sc-section' },
+            h('div', { className: 'sc-sectionTitle' }, t('palette')),
+            h('div', { className: 'sc-palette' }, look.palette.map((color, index) => h(
+              'div',
+              // The key must not contain the colour: a changing key remounts the
+              // row and macOS closes the colour panel the drag is happening in.
+              { key: index, className: 'sc-paletteRow' },
+              h('input', {
+                type: 'color',
+                className: 'sc-colorInput',
+                value: color,
+                onChange: (event) => {
+                  const next = look.palette.slice()
+                  next[index] = event.target.value.toUpperCase()
+                  patchPalette(next)
+                },
+              }),
+              h('input', {
+                type: 'text',
+                className: 'sc-hexInput',
+                value: color,
+                spellCheck: false,
+                onChange: (event) => {
+                  const value = event.target.value.trim()
+                  if (!/^#[0-9a-fA-F]{6}$/.test(value)) return
+                  const next = look.palette.slice()
+                  next[index] = value.toUpperCase()
+                  patchPalette(next)
+                },
+              }),
+              look.palette.length > 2
+                ? h('button', {
+                  type: 'button',
+                  className: 'sc-iconBtn',
+                  'aria-label': t('removeColor'),
+                  title: t('removeColor'),
+                  onClick: () => { patchPalette(look.palette.filter((_, at) => at !== index)) },
+                }, '−')
+                : null,
+            ))),
+            look.palette.length < 12
+              ? h('button', {
+                type: 'button',
+                className: 'sc-btn',
+                onClick: () => { patchPalette([...look.palette, look.palette[look.palette.length - 1]]) },
+              }, t('addColor'))
+              : null,
+            h('button', {
+              type: 'button',
+              className: 'sc-btn sc-btnWide',
+              onClick: () => { patchPalette(PALETTE.slice()) },
+            }, t('resetPalette')),
+            h('p', { className: 'sc-hint' }, t('paletteHint')),
+          ),
+          // ---- profiles ----
+          h('section', { className: 'sc-section' },
+            h('div', { className: 'sc-sectionTitle' }, t('profiles')),
+            h('select', { className: 'sc-select', value: settings.active, onChange: switchProfile },
+              profileNames.map((name) => h('option', { key: name, value: name }, name))),
+            h('div', { className: 'sc-row' },
+              h('input', {
+                type: 'text',
+                className: 'sc-textInput',
+                placeholder: t('profileName'),
+                value: nameDraft,
+                onChange: (event) => { setNameDraft(event.target.value) },
+              }),
+              h('button', {
+                type: 'button',
+                className: 'sc-btn',
+                disabled: look === undefined,
+                onClick: saveAsProfile,
+              }, t('saveAsProfile')),
+            ),
+            h('div', { className: 'sc-row' },
+              h('button', {
+                type: 'button',
+                className: 'sc-btn',
+                onClick: saveProfile,
+              }, t('saveProfile')),
+              h('button', {
+                type: 'button',
+                className: 'sc-btn',
+                disabled: settings.active === '默认',
+                onClick: removeProfile,
+              }, t('deleteProfile')),
+            ),
+            h('p', { className: 'sc-hint' }, t('profilesHint')),
+          ),
+        ),
       )
     }
 
@@ -1230,6 +1740,248 @@ window.__ModuleLoader__.load({
         height: 36px;
         padding: 0;
       }
+      /* The look editor, attached flush to the calendar's side. */
+      .sc-side {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        margin-top: auto;
+        margin-bottom: auto;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        max-height: calc(100vh - 24px);
+        box-sizing: border-box;
+        border: 1px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12));
+        border-left: 0;
+        border-radius: 0 16px 16px 0;
+        background: var(--dsw-specific-menu, var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1)));
+        box-shadow: var(--dsw-elevation-prominent);
+        color: var(--dsw-alias-label-primary);
+        font-size: 12.5px;
+        overflow: hidden;
+      }
+      .sc-sideLeft {
+        border-left: 1px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12));
+        border-right: 0;
+        border-radius: 16px 0 0 16px;
+      }
+      .sc-sideHead {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 10px;
+        border-bottom: 0.5px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12));
+      }
+      .sc-sideTitle {
+        flex: 1 1 auto;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .sc-sideClose {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--dsw-alias-label-secondary);
+        cursor: pointer;
+      }
+      .sc-sideClose:hover {
+        background: color-mix(in srgb, var(--dsw-alias-label-primary) 9%, transparent);
+        color: var(--dsw-alias-label-primary);
+      }
+      .sc-sideBody {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 4px 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .sc-section {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        padding-top: 8px;
+        border-top: 0.5px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12));
+      }
+      .sc-section:first-child {
+        border-top: 0;
+        padding-top: 2px;
+      }
+      .sc-sectionTitle {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--dsw-alias-label-secondary);
+        text-transform: none;
+      }
+      .sc-tabs {
+        display: flex;
+        gap: 2px;
+        padding: 2px;
+        border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+        border-radius: 8px;
+        background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+      }
+      .sc-tab {
+        flex: 1 1 0;
+        min-height: 24px;
+        padding: 0 6px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--dsw-alias-label-secondary);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .sc-tab[aria-pressed='true'] {
+        background: color-mix(in srgb, var(--sc-calendar-accent) 16%, transparent);
+        color: var(--dsw-alias-label-primary);
+        font-weight: 600;
+      }
+      .sc-field {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .sc-fieldFile {
+        cursor: pointer;
+      }
+      .sc-label {
+        flex: none;
+        min-width: 52px;
+        color: var(--dsw-alias-label-secondary);
+      }
+      .sc-value {
+        flex: none;
+        min-width: 38px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        color: var(--dsw-alias-label-secondary);
+      }
+      .sc-colorInput {
+        flex: none;
+        width: 30px;
+        height: 24px;
+        padding: 0;
+        border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+        border-radius: 6px;
+        background: transparent;
+        cursor: pointer;
+      }
+      .sc-hexInput,
+      .sc-textInput {
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 24px;
+        padding: 0 8px;
+        border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+        color: var(--dsw-alias-label-primary);
+        font: inherit;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11.5px;
+      }
+      .sc-range {
+        flex: 1 1 auto;
+        min-width: 0;
+        accent-color: var(--sc-calendar-accent);
+      }
+      .sc-file {
+        flex: 1 1 auto;
+        min-width: 0;
+        font-size: 11.5px;
+        color: var(--dsw-alias-label-secondary);
+      }
+      .sc-photo {
+        height: 84px;
+        border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+        border-radius: 8px;
+        background-size: cover;
+        background-position: center;
+      }
+      .sc-btn {
+        flex: none;
+        min-height: 26px;
+        padding: 3px 10px;
+        border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.12));
+        border-radius: 7px;
+        background: transparent;
+        color: var(--dsw-alias-label-primary);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .sc-btn:hover:enabled {
+        background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+      }
+      .sc-btn:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      .sc-btnWide {
+        width: 100%;
+      }
+      .sc-iconBtn {
+        flex: none;
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--dsw-alias-label-secondary);
+        font: inherit;
+        font-size: 14px;
+        line-height: 1;
+        cursor: pointer;
+      }
+      .sc-iconBtn:hover {
+        background: color-mix(in srgb, var(--dsw-alias-label-primary) 9%, transparent);
+        color: var(--dsw-alias-label-primary);
+      }
+      .sc-palette {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .sc-paletteRow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .sc-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .sc-select {
+        width: 100%;
+        height: 26px;
+        padding: 0 6px;
+        border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.12));
+        border-radius: 7px;
+        background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+        color: var(--dsw-alias-label-primary);
+        font: inherit;
+        font-size: 12px;
+      }
+      .sc-hint {
+        margin: 0;
+        color: var(--dsw-alias-label-tertiary);
+        font-size: 11px;
+        line-height: 1.45;
+      }
       .sc-launchLabel {
         overflow: hidden;
         text-overflow: ellipsis;
@@ -1282,9 +2034,20 @@ window.__ModuleLoader__.load({
       }
       /* The month is a heading; the four controls below split the row evenly,
          so there is no dead stretch between them to miss. */
-      .sc-title {
+      .sc-titleRow {
         flex: none;
-        padding: 8px 10px 2px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 8px 2px;
+      }
+      .sc-titleSpacer {
+        flex: none;
+        width: 24px;
+      }
+      .sc-title {
+        flex: 1 1 auto;
+        min-width: 0;
         text-align: center;
         font-size: 14px;
         font-weight: 600;
@@ -1293,6 +2056,45 @@ window.__ModuleLoader__.load({
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+      .sc-gearBtn {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--dsw-alias-label-tertiary);
+        cursor: pointer;
+      }
+      .sc-gearBtn:hover,
+      .sc-gearBtn.sc-hot {
+        background: color-mix(in srgb, var(--dsw-alias-label-primary) 9%, transparent);
+        color: var(--dsw-alias-label-primary);
+      }
+      .sc-gearBtn[aria-expanded='true'] {
+        background: color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent);
+        color: var(--dsw-alias-label-primary);
+      }
+      .sc-gearBtn:focus-visible {
+        outline: 2px solid var(--dsw-focus-ring-color, var(--sc-calendar-accent));
+        outline-offset: -2px;
+      }
+      /* A local photo sits above the card's own surface at the chosen opacity,
+         so the theme still shows through when it is dialled down. */
+      .sc-card[data-bg='image']::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image: var(--sc-bg-image, none);
+        background-size: cover;
+        background-position: center;
+        opacity: var(--sc-bg-alpha, 0.6);
+        pointer-events: none;
       }
       /* The month row is dressed exactly like the rule switch below it: one
          outlined track holding two-pixel-apart segments. */
