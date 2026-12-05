@@ -1745,18 +1745,7 @@ window.__ModuleLoader__.load({
           { className: 'sc-titleRow' },
           h('span', { className: 'sc-titleSpacer' }),
           h('span', { className: 'sc-title' }, monthLabel),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'sc-gearBtn',
-              'aria-label': t('settings'),
-              'aria-expanded': settingsOpen ? 'true' : 'false',
-              title: t('settings'),
-              onClick: () => { setSettingsOpen(!settingsOpen) },
-            },
-            h(GearGlyph, { size: 14 }),
-          ),
+          h('span', { className: 'sc-titleSpacer' }),
         ),
         h(
           'header',
@@ -1802,6 +1791,18 @@ window.__ModuleLoader__.load({
               onClick: closeShared,
             },
             h(CloseGlyph),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'sc-gearBtn',
+              'aria-label': t('settings'),
+              'aria-expanded': settingsOpen ? 'true' : 'false',
+              title: t('settings'),
+              onClick: () => { setSettingsOpen(!settingsOpen) },
+            },
+            h(GearGlyph, { size: 14 }),
           ),
         ),
         h(
@@ -3375,17 +3376,17 @@ window.__ModuleLoader__.load({
         white-space: nowrap;
       }
       .sc-gearBtn {
-        flex: none;
+        flex: 0 0 30px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 24px;
-        height: 24px;
+        height: auto;
+        min-height: 26px;
         padding: 0;
         border: 0;
         border-radius: 6px;
         background: transparent;
-        color: var(--sc-text-dim, var(--dsw-alias-label-tertiary));
+        color: var(--sc-text, var(--dsw-alias-label-secondary));
         cursor: pointer;
       }
       .sc-gearBtn:hover,
