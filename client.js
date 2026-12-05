@@ -48,11 +48,60 @@ window.__ModuleLoader__.load({
     const PALETTE = ['#FC757B', '#F97F5F', '#FAA26F', '#FDCD94', '#FEE199', '#B0D6A9', '#65BDBA', '#3C9BC9']
 
     /** The background the card ships with: the host's own menu surface. */
-    const DEFAULT_BACKGROUND = { mode: 'default', color: '#F8F9FA', alpha: 94, image: '', imageAlpha: 60 }
+    const DEFAULT_BACKGROUND = { mode: 'default', color: '#303136', alpha: 94, image: '', imageAlpha: 60, imageX: 50, imageY: 50, imageZoom: 100 }
 
-    /** One complete look: a background plus the colour family. */
+    /**
+     * Read the theme's resolved menu colour so "colour" mode starts from the
+     * look the reader already has instead of a black swatch. Accepts the
+     * `rgb()/rgba()` form a computed style returns.
+     */
+    function parseCssColor(raw) {
+      const text = String(raw).trim()
+      const match = /^rgba?\(([^)]+)\)$/i.exec(text)
+      if (match === null) return null
+      const parts = match[1].split(/[\s,/]+/).filter((part) => part !== '').map(Number)
+      if (parts.length < 3 || parts.slice(0, 3).some((value) => !Number.isFinite(value))) return null
+      return {
+        color: toHex(parts.slice(0, 3)),
+        alpha: parts.length > 3 && Number.isFinite(parts[3]) ? Math.round(parts[3] * 100) : 100,
+      }
+    }
+
+    /** An independent copy of a look, so a saved profile never aliases the draft. */
+    function cloneLook(look) {
+      return {
+        ...look,
+        background: { ...look.background },
+        palette: look.palette.slice(),
+        fontRecent: look.fontRecent.slice(0, 3),
+      }
+    }
+
+    /** The brand blue the controls select with; customisable like the rest. */
+    const DEFAULT_ACCENT = '#4D6BFE'
+
+    /**
+     * One complete look: a background, the interface colour family, the selected
+     * colour, and optional overrides for borders, text and the font. An empty
+     * string means "keep the host's own value".
+     */
     function defaultSettings() {
-      return { background: { ...DEFAULT_BACKGROUND }, palette: PALETTE.slice() }
+      return {
+        background: { ...DEFAULT_BACKGROUND },
+        palette: PALETTE.slice(),
+        accent: DEFAULT_ACCENT,
+        border: '',
+        text: '',
+        font: '',
+        fontWeight: '',
+        // The last three chosen families, shown above the separator.
+        fontRecent: [],
+        // The sidebar row can deviate from the rest.
+        launchIcon: '',
+        launchText: '',
+        launchBorder: '',
+        launchBg: '',
+      }
     }
 
     // ---------------------------------------------------------------------
@@ -201,28 +250,50 @@ window.__ModuleLoader__.load({
       'mode.switch': '按第一次对话时间 / 按最近一次对话时间',
       close: '关闭会话日历',
       settings: '外观设置',
+      theme: '主题色',
+      accentColor: '选中色',
+      borderColor: '边框颜色',
+      textColor: '文字颜色',
+      fontFamily: '字体',
+      fontDefault: '默认字体',
+      searchFont: '搜索字体…',
+      noFontMatch: '没有匹配的字体',
+      pluginButton: '插件按钮',
+      resetValue: '点击恢复默认',
+      launchIcon: '入口图标',
+      launchText: '插件字体',
+      launchBorder: '入口边框',
+      launchBg: '入口背景',
+      auto: '自动',
+      defaultAccent: '默认',
       background: '背景',
       bgDefault: '默认',
       bgColor: '纯色',
       bgImage: '照片',
       color: '颜色',
       opacity: '透明度',
+      zoom: '缩放',
       pickImage: '选择本地照片',
       replaceImage: '更换照片',
       removeImage: '移除照片',
-      resetBackground: '恢复默认背景',
-      palette: '工作区色系',
-      resetPalette: '恢复默认色系',
+      photoPosition: '拖动调整照片位置',
+      resetPosition: '恢复默认位置',
+      photoPositionHint: '拖动调整位置；滚轮缩放；方向键微调',
+      palette: '主界面色系',
+      resetPalette: '默认',
       addColor: '添加一个颜色',
-      removeColor: '删除这个颜色',
-      paletteHint: '工作区颜色由这个色系推导：工作区数量能整除色数时等距取色，否则沿色系重采样到能整除的长度。',
-      profiles: '配置',
+      moveLeft: '左移一位',
+      moveRight: '右移一位',
+      removeColor: '删除选中的颜色',
+      profiles: '配置文件',
       saveProfile: '保存到当前配置',
       saveAsProfile: '另存为',
+      renameProfile: '重命名',
+      pin: '固定：重新打开日历时保留设置面板',
+      unpin: '取消固定：重新打开日历时不显示设置面板',
       deleteProfile: '删除配置',
       profileName: '新配置名称',
       untitledProfile: '未命名配置',
-      profilesHint: '改动即时生效；保存后可以在多个配置之间切换。这些设置只保存在本机这个浏览器里。',
       today: '今天',
       prevMonth: '上个月',
       nextMonth: '下个月',
@@ -271,28 +342,50 @@ window.__ModuleLoader__.load({
       'mode.switch': 'Group by first prompt or by latest conversation',
       close: 'Close the session calendar',
       settings: 'Appearance',
+      theme: 'Theme colours',
+      accentColor: 'Selected',
+      borderColor: 'Borders',
+      textColor: 'Text',
+      fontFamily: 'Font',
+      fontDefault: 'Default font',
+      searchFont: 'Search fonts…',
+      noFontMatch: 'No matching font',
+      pluginButton: 'Plugin button',
+      resetValue: 'Click to reset',
+      launchIcon: 'Button icon',
+      launchText: 'Button text',
+      launchBorder: 'Button border',
+      launchBg: 'Button background',
+      auto: 'Auto',
+      defaultAccent: 'Default',
       background: 'Background',
       bgDefault: 'Default',
       bgColor: 'Colour',
       bgImage: 'Photo',
       color: 'Colour',
       opacity: 'Opacity',
+      zoom: 'Zoom',
       pickImage: 'Choose a local photo',
       replaceImage: 'Replace the photo',
       removeImage: 'Remove the photo',
-      resetBackground: 'Reset the background',
-      palette: 'Workspace colours',
-      resetPalette: 'Reset the colours',
+      photoPosition: 'Drag to position the photo',
+      resetPosition: 'Reset position',
+      photoPositionHint: 'Drag to position; wheel to zoom; arrow keys to nudge',
+      palette: 'Interface colours',
+      resetPalette: 'Default',
       addColor: 'Add a colour',
-      removeColor: 'Remove this colour',
-      paletteHint: 'Workspace colours derive from this family: when the count divides evenly the family is stepped through, otherwise it is resampled to a length that does.',
-      profiles: 'Profiles',
+      moveLeft: 'Move left',
+      moveRight: 'Move right',
+      removeColor: 'Remove the picked colour',
+      profiles: 'Profile files',
       saveProfile: 'Save to this profile',
       saveAsProfile: 'Save as',
+      renameProfile: 'Rename',
+      pin: 'Keep the editor open when the calendar reopens',
+      unpin: 'Do not keep the editor open when the calendar reopens',
       deleteProfile: 'Delete profile',
       profileName: 'New profile name',
       untitledProfile: 'Untitled profile',
-      profilesHint: 'Edits apply live; saved profiles can be switched between. These settings stay in this browser on this machine.',
       today: 'Today',
       prevMonth: 'Previous month',
       nextMonth: 'Next month',
@@ -358,6 +451,9 @@ window.__ModuleLoader__.load({
      */
     let lastMode = 'first'
 
+    /** Pinned editor: it reopens with the calendar and survives a close. */
+    let settingsPinned = false
+
     /** Workspace groups the reader folded shut, by group key. */
     const collapsedGroups = new Set()
 
@@ -387,17 +483,35 @@ window.__ModuleLoader__.load({
       const palette = Array.isArray(raw.palette)
         ? raw.palette.map((value) => String(value)).filter((value) => /^#[0-9a-fA-F]{6}$/.test(value)).slice(0, 12)
         : []
+      const colour = (value, fallbackValue) => (/^#[0-9a-fA-F]{6}$/.test(String(value)) ? String(value).toUpperCase() : fallbackValue)
       return {
         background: {
           mode,
-          color: /^#[0-9a-fA-F]{6}$/.test(String(background.color)) ? String(background.color) : fallback.background.color,
+          color: colour(background.color, fallback.background.color),
           alpha: Number.isFinite(background.alpha) ? Math.max(0, Math.min(100, Math.round(background.alpha))) : fallback.background.alpha,
           image: typeof background.image === 'string' ? background.image : '',
           imageAlpha: Number.isFinite(background.imageAlpha)
             ? Math.max(0, Math.min(100, Math.round(background.imageAlpha)))
             : fallback.background.imageAlpha,
+          imageX: Number.isFinite(background.imageX) ? Math.max(0, Math.min(100, Math.round(background.imageX))) : fallback.background.imageX,
+          imageY: Number.isFinite(background.imageY) ? Math.max(0, Math.min(100, Math.round(background.imageY))) : fallback.background.imageY,
+          imageZoom: Number.isFinite(background.imageZoom)
+            ? Math.max(100, Math.min(300, Math.round(background.imageZoom)))
+            : fallback.background.imageZoom,
         },
         palette: palette.length >= 2 ? palette : fallback.palette,
+        accent: colour(raw.accent, DEFAULT_ACCENT),
+        border: colour(raw.border, ''),
+        text: colour(raw.text, ''),
+        font: typeof raw.font === 'string' ? raw.font.slice(0, 120) : '',
+        fontWeight: ['300', '400', '500', '600', '700'].includes(String(raw.fontWeight)) ? String(raw.fontWeight) : '',
+        fontRecent: Array.isArray(raw.fontRecent)
+          ? raw.fontRecent.filter((value) => typeof value === 'string' && value !== '').slice(0, 3)
+          : [],
+        launchIcon: colour(raw.launchIcon, ''),
+        launchText: colour(raw.launchText, ''),
+        launchBorder: colour(raw.launchBorder, ''),
+        launchBg: colour(raw.launchBg, ''),
       }
     }
 
@@ -456,6 +570,33 @@ window.__ModuleLoader__.load({
       return React.useSyncExternalStore(subscribeSettings, () => settingsState)
     }
 
+    /**
+     * The look as inline custom properties. Empty overrides are simply absent,
+     * so the stylesheet's theme tokens take over.
+     */
+    function lookStyle(look) {
+      const style = {}
+      if (look.accent !== '' && look.accent !== undefined) style['--sc-calendar-accent'] = look.accent
+      if (look.border !== '' && look.border !== undefined) style['--sc-border'] = look.border
+      if (look.text !== '' && look.text !== undefined) {
+        style['--sc-text-strong'] = look.text
+        style['--sc-text'] = 'color-mix(in srgb, ' + look.text + ' 78%, transparent)'
+        style['--sc-text-dim'] = 'color-mix(in srgb, ' + look.text + ' 55%, transparent)'
+      }
+      if (look.font !== '' && look.font !== undefined) {
+        style.fontFamily = cssFamily(look.font)
+        // A plain regular pick leaves the host's own weights untouched.
+        if (look.fontWeight !== '' && look.fontWeight !== undefined && look.fontWeight !== '400') {
+          style.fontWeight = look.fontWeight
+        }
+      }
+      if (look.launchIcon !== '' && look.launchIcon !== undefined) style['--sc-launch-icon'] = look.launchIcon
+      if (look.launchText !== '' && look.launchText !== undefined) style['--sc-launch-text'] = look.launchText
+      if (look.launchBorder !== '' && look.launchBorder !== undefined) style['--sc-launch-border'] = look.launchBorder
+      if (look.launchBg !== '' && look.launchBg !== undefined) style['--sc-launch-bg'] = look.launchBg
+      return style
+    }
+
     function updateSettings(mutate) {
       readSettings()
       const next = mutate({ ...settingsState, draft: { ...settingsState.draft } })
@@ -472,6 +613,51 @@ window.__ModuleLoader__.load({
     function publish(next) {
       shared = next
       for (const listener of listeners) listener()
+    }
+
+    /**
+     * The sidebar's outer right edge, which the calendar should hug.
+     *
+     * The entry is width:100% of its row, but rows sit inside the column's
+     * padding, so the button's own right edge is not the column's. The column is
+     * the ancestor that runs the full height of the frame (rows are ~30px tall),
+     * while the things above it span the whole window. Pick the tallest narrow
+     * one and take its right edge; fall back to the widest narrow one.
+     */
+    function sidebarEdgeRight(element) {
+      if (element === null || element === undefined) return 268
+      // Prefer the sidebar landmark itself when the host marks it up: that edge
+      // is exact, no heuristics involved.
+      if (typeof element.closest === 'function') {
+        const column = element.closest('nav, aside, [role="navigation"], [role="complementary"]')
+        if (column !== null && column !== undefined) {
+          return column.getBoundingClientRect().right
+        }
+      }
+      const viewportWidth = typeof window === 'undefined' ? 1440 : window.innerWidth
+      const viewportHeight = typeof window === 'undefined' ? 900 : window.innerHeight
+      const narrowLimit = viewportWidth * 0.6
+      let tall = null
+      let tallHeight = 0
+      let widest = null
+      let widestWidth = 0
+      let node = element.parentElement
+      while (node !== null && node !== undefined && node !== document.body) {
+        const rect = node.getBoundingClientRect()
+        if (rect.width > narrowLimit) break
+        if (rect.width > widestWidth) {
+          widestWidth = rect.width
+          widest = rect.right
+        }
+        if (rect.height >= viewportHeight * 0.5 && rect.width > 120 && rect.height > tallHeight) {
+          tallHeight = rect.height
+          tall = rect.right
+        }
+        node = node.parentElement
+      }
+      if (tall !== null) return tall
+      if (widest !== null) return widest
+      return element.getBoundingClientRect().right
     }
 
     function openWith(anchor, trigger) {
@@ -578,6 +764,289 @@ window.__ModuleLoader__.load({
           cx: 12, cy: 12, r: 7.8,
           fill: 'none', stroke: 'currentColor', strokeWidth: 2.1, strokeDasharray: '2.2 2.5',
         }),
+      )
+    }
+
+    /** A thumbtack: keeps the look editor open across reopenings. */
+    function PinGlyph({ size = 14 }) {
+      return h(
+        'svg',
+        glyphProps(size),
+        h('path', {
+          d: 'M9.2 3.6h5.6l-.8 5 3 2.7v1.5h-4.2V20l-.8 1-.8-1v-7.2H7v-1.5l3-2.7-.8-5Z',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.5,
+          strokeLinejoin: 'round',
+        }),
+      )
+    }
+
+    /** Common macOS families, used until the browser hands over the real list. */
+    const FALLBACK_FONTS = [
+      'PingFang SC', 'PingFang HK', 'PingFang TC', 'Hiragino Sans GB', 'Hiragino Sans',
+      'Heiti SC', 'Songti SC', 'Kaiti SC', 'STSong', 'STKaiti', 'STHeiti', 'STFangsong',
+      'Yuanti SC', 'Libian SC', 'Weibei SC', 'Xingkai SC', 'Hannotate SC', 'HanziPen SC',
+      'Wawati SC', 'Baoli SC', 'Lantinghei SC', 'Fangsong', 'Noto Sans SC', 'Noto Serif SC',
+      'Source Han Sans SC', 'Source Han Serif SC', 'Helvetica Neue', 'Helvetica', 'Arial',
+      'Arial Narrow', 'Times New Roman', 'Times', 'Georgia', 'Palatino', 'Baskerville',
+      'Didot', 'Optima', 'Futura', 'Gill Sans', 'Trebuchet MS', 'Verdana', 'Tahoma',
+      'Courier New', 'Courier', 'Menlo', 'Monaco', 'SF Mono', 'SF Pro Text', 'SF Pro Display',
+      '.AppleSystemUIFont', 'Impact', 'Rockwell',
+    ]
+
+    /**
+     * Chinese names and their pinyin for the CJK families, so a search finds a
+     * font whether it is typed in Chinese or in pinyin/English.
+     */
+    const FONT_ALIASES = {
+      'PingFang SC': { zh: '苹方-简 苹方', py: 'pingfang' },
+      'PingFang HK': { zh: '苹方-港 苹方', py: 'pingfang' },
+      'PingFang TC': { zh: '苹方-繁 苹方', py: 'pingfang' },
+      'Hiragino Sans GB': { zh: '冬青黑体', py: 'dongqingheiti' },
+      'Hiragino Sans': { zh: '冬青黑体', py: 'dongqingheiti' },
+      'Heiti SC': { zh: '黑体-简 黑体', py: 'heiti' },
+      'Songti SC': { zh: '宋体-简 宋体', py: 'songti' },
+      'Kaiti SC': { zh: '楷体-简 楷体', py: 'kaiti' },
+      STHeiti: { zh: '华文黑体', py: 'huawenheiti' },
+      STSong: { zh: '华文宋体', py: 'huawensongti' },
+      STKaiti: { zh: '华文楷体', py: 'huawenkaiti' },
+      STFangsong: { zh: '华文仿宋', py: 'huawenfangsong' },
+      'Yuanti SC': { zh: '圆体-简 圆体 幼圆', py: 'yuanti' },
+      'Libian SC': { zh: '隶变-简 隶变', py: 'libian' },
+      'Weibei SC': { zh: '魏碑-简 魏碑', py: 'weibei' },
+      'Xingkai SC': { zh: '行楷-简 行楷', py: 'xingkai' },
+      'Hannotate SC': { zh: '手札体-简 手札体', py: 'shouzhati' },
+      'HanziPen SC': { zh: '翩翩体-简 翩翩体', py: 'pianpianiti' },
+      'Wawati SC': { zh: '娃娃体-简 娃娃体', py: 'wawati' },
+      'Baoli SC': { zh: '报隶-简 报隶', py: 'baoli' },
+      'Lantinghei SC': { zh: '兰亭黑-简 兰亭黑', py: 'lantinghei' },
+      Fangsong: { zh: '仿宋', py: 'fangsong' },
+      'Noto Sans SC': { zh: '思源黑体', py: 'siyuanheiti' },
+      'Noto Serif SC': { zh: '思源宋体', py: 'siyuansongti' },
+      'Source Han Sans SC': { zh: '思源黑体', py: 'siyuanheiti' },
+      'Source Han Serif SC': { zh: '思源宋体', py: 'siyuansongti' },
+    }
+
+    /** Everything an entry can be searched by: label, native name, pinyin. */
+    function fontSearchText(family, extra) {
+      const alias = FONT_ALIASES[family]
+      let text = String(family).toLowerCase()
+      if (extra !== undefined && extra !== '') text += ' ' + String(extra).toLowerCase()
+      if (alias !== undefined) text += ' ' + alias.zh + ' ' + alias.py
+      return text
+    }
+
+    /** The weights offered for every family, in menu order. */
+    const FONT_WEIGHTS = [[400, 'Regular'], [300, 'Light'], [500, 'Medium'], [600, 'Semibold'], [700, 'Bold']]
+
+    /**
+     * How far the photo may travel for a given zoom: the percentages are of the
+     * layer's own size, so (zoom - 1) is the overflow and half of it each way.
+     */
+    function panPercent(position, zoomFactor) {
+      return ((50 - position) / 50) * ((zoomFactor - 1) * 50)
+    }
+
+    /** A CSS-safe family value: quoted, so dotted names still apply. */
+    function cssFamily(family) {
+      return '"' + String(family).replace(/["\\]/g, '') + '"'
+    }
+
+    /** `PingFang SC · Bold`, or just the family for the regular face. */
+    function fontLabel(family, weight) {
+      if (family === '') return ''
+      const hit = FONT_WEIGHTS.find(([value]) => value === weight)
+      return hit === undefined || weight === 400 ? family : family + ' · ' + hit[1]
+    }
+
+    let localFontsPromise = null
+
+    /** The local families, when Chromium's Local Font Access API is available. */
+    function loadLocalFonts() {
+      if (localFontsPromise !== null) return localFontsPromise
+      localFontsPromise = new Promise((resolve) => {
+        const query = typeof window === 'undefined' ? undefined : window.queryLocalFonts
+        if (typeof query !== 'function') {
+          resolve([])
+          return
+        }
+        try {
+          query.call(window).then((fonts) => {
+            const byFamily = new Map()
+            for (const font of fonts) {
+              const family = String(font.family)
+              const extra = [font.fullName, font.postscriptName].filter((part) => typeof part === 'string').join(' ')
+              byFamily.set(family, (byFamily.get(family) || '') + ' ' + extra)
+            }
+            const list = [...byFamily.entries()]
+              .map(([family, extra]) => ({ family, extra }))
+              .sort((left, right) => left.family.localeCompare(right.family))
+            resolve(list)
+          }).catch(() => { resolve([]) })
+        } catch {
+          resolve([])
+        }
+      })
+      return localFontsPromise
+    }
+
+    /**
+     * A font menu like the office suites: the last three choices on top, a rule,
+     * then every family the machine offers, each row drawn in its own face.
+     */
+    function FontPicker(props) {
+      const { t, value, weight, recent, onPick } = props
+      const [open, setOpen] = React.useState(false)
+      const [menuBox, setMenuBox] = React.useState(null)
+      const [fonts, setFonts] = React.useState(() => FALLBACK_FONTS.map((family) => ({ family, extra: '' })))
+      const [query, setQuery] = React.useState('')
+      const wrapRef = React.useRef(null)
+
+      const toggleMenu = () => {
+        if (open) {
+          setOpen(false)
+          return
+        }
+        const wrap = wrapRef.current
+        if (wrap === null || wrap === undefined) return
+        const rect = wrap.getBoundingClientRect()
+        const width = Math.max(180, rect.width)
+        const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
+        const top = rect.bottom + 4
+        setMenuBox({ left, top, width, maxHeight: Math.max(120, window.innerHeight - top - 12) })
+        setQuery('')
+        setOpen(true)
+      }
+
+      React.useEffect(() => {
+        let alive = true
+        loadLocalFonts().then((list) => {
+          if (!alive || list.length === 0) return
+          setFonts(list)
+        })
+        return () => { alive = false }
+      }, [])
+
+      React.useEffect(() => {
+        if (!open) return
+        const onDown = (event) => {
+          const wrap = wrapRef.current
+          if (wrap !== null && wrap !== undefined && event.target instanceof Node && wrap.contains(event.target)) return
+          setOpen(false)
+        }
+        document.addEventListener('pointerdown', onDown, true)
+        return () => { document.removeEventListener('pointerdown', onDown, true) }
+      }, [open])
+
+      const choose = (family, wide) => {
+        onPick(family, wide)
+        setOpen(false)
+      }
+      const label = value === '' ? t('fontDefault') : fontLabel(value, weight)
+      const needle = query.trim().toLowerCase()
+      // Every family offers its weight variants, so "Bold" is one entry away.
+      const entries = []
+      for (const record of fonts) {
+        const haystack = fontSearchText(record.family, record.extra)
+        for (const [value2, name] of FONT_WEIGHTS) {
+          const label = fontLabel(record.family, value2)
+          entries.push({ id: record.family + '|' + value2, family: record.family, weight: value2, label, haystack: haystack + ' ' + label.toLowerCase() })
+        }
+      }
+      const matches = needle === '' ? entries : entries.filter((entry) => entry.haystack.includes(needle))
+      const recentEntries = []
+      for (const id of recent) {
+        const parts = String(id).split('|')
+        const family = parts[0]
+        const w = Number(parts[1])
+        if (family === '' || family === value && (Number.isFinite(w) ? w : 400) === (weight === '' ? 400 : Number(weight))) continue
+        const entryLabel = fontLabel(family, Number.isFinite(w) ? w : 400)
+        if (needle !== '' && !entryLabel.toLowerCase().includes(needle)) continue
+        recentEntries.push({ id, family, weight: Number.isFinite(w) ? w : 400, label: entryLabel })
+      }
+
+      return h(
+        'div',
+        { className: 'sc-fontPicker', ref: wrapRef },
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'sc-fontBtn',
+            'aria-expanded': open ? 'true' : 'false',
+            title: label,
+            onClick: toggleMenu,
+          },
+          h('span', {
+            className: 'sc-fontBtnLabel',
+            style: value === '' ? undefined : { fontFamily: cssFamily(value), fontWeight: weight === '' ? 400 : Number(weight) },
+          }, label),
+          h('span', { className: 'sc-fontCaret', 'aria-hidden': 'true' }, '▾'),
+        ),
+        open
+          ? h(
+            'div',
+            {
+              className: 'sc-fontMenu',
+              role: 'listbox',
+              style: menuBox === null
+                ? undefined
+                : {
+                  left: menuBox.left + 'px',
+                  top: menuBox.top + 'px',
+                  width: menuBox.width + 'px',
+                  maxHeight: menuBox.maxHeight + 'px',
+                },
+            },
+            h(
+              'div',
+              { className: 'sc-fontSearch' },
+              h('input', {
+                type: 'text',
+                className: 'sc-textInput sc-fontSearchInput',
+                placeholder: t('searchFont'),
+                value: query,
+                spellCheck: false,
+                autoFocus: true,
+                onChange: (event) => { setQuery(event.target.value) },
+                onKeyDown: (event) => {
+                  if (event.key !== 'Escape') return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setOpen(false)
+                },
+              }),
+            ),
+            needle === ''
+              ? h('button', { type: 'button', className: 'sc-fontItem sc-fontItemAuto', onClick: () => choose('', '') }, t('fontDefault'))
+              : null,
+            recentEntries.map((entry) => h(
+              'button',
+              {
+                key: 'recent-' + entry.id,
+                type: 'button',
+                className: 'sc-fontItem',
+                style: { fontFamily: cssFamily(entry.family), fontWeight: entry.weight },
+                onClick: () => choose(entry.family, entry.weight),
+              },
+              entry.label,
+            )),
+            recentEntries.length > 0 ? h('div', { className: 'sc-fontSep' }) : null,
+            matches.map((entry) => h(
+              'button',
+              {
+                key: 'all-' + entry.id,
+                type: 'button',
+                className: 'sc-fontItem',
+                style: { fontFamily: cssFamily(entry.family), fontWeight: entry.weight },
+                onClick: () => choose(entry.family, entry.weight),
+              },
+              entry.label,
+            )),
+            matches.length === 0 ? h('div', { className: 'sc-fontEmpty' }, t('noFontMatch')) : null,
+          )
+          : null,
       )
     }
 
@@ -838,6 +1307,7 @@ window.__ModuleLoader__.load({
       const t = copyOf(props.t)
       const isWide = wide !== false
       const sharedState = useShared()
+      const look = useSettings().draft
       const buttonRef = React.useRef(null)
 
       const toggle = () => {
@@ -846,12 +1316,9 @@ window.__ModuleLoader__.load({
           return
         }
         const element = buttonRef.current
-        const rect = element === null || element === undefined
-          ? { right: isWide ? 268 : 56 }
-          : element.getBoundingClientRect()
         // Only the horizontal anchor is needed: the card centres itself
         // vertically in the frame.
-        openWith({ right: rect.right }, element)
+        openWith({ right: element === null || element === undefined ? (isWide ? 268 : 56) : sidebarEdgeRight(element) }, element)
       }
 
       return h(
@@ -864,6 +1331,7 @@ window.__ModuleLoader__.load({
             ref: buttonRef,
             type: 'button',
             className: isWide ? 'sc-launch' : 'sc-launch sc-launchRail',
+            style: lookStyle(look),
             'aria-label': t('open'),
             'aria-expanded': sharedState.open ? 'true' : 'false',
             'aria-haspopup': 'dialog',
@@ -931,7 +1399,13 @@ window.__ModuleLoader__.load({
       const settings = useSettings()
       const look = settings.draft
       const palette = React.useMemo(() => paletteFor(workspaceCount, look.palette), [workspaceCount, look.palette])
-      const [settingsOpen, setSettingsOpen] = React.useState(false)
+      const [settingsOpen, setSettingsOpen] = React.useState(settingsPinned)
+      const [pinned, setPinned] = React.useState(settingsPinned)
+      const togglePin = () => {
+        const next = !pinned
+        settingsPinned = next
+        setPinned(next)
+      }
       /** One Workspace's colour, or the quiet tertiary tone for an orphan group. */
       const colorOf = (colorIndex) => (colorIndex >= 0 && palette[colorIndex] !== undefined
         ? palette[colorIndex]
@@ -944,7 +1418,7 @@ window.__ModuleLoader__.load({
         // Horizontally the card hugs the sidebar's right edge; vertically the
         // stylesheet centres it in the frame with auto margins, so it never
         // hands off the bottom of a short window.
-        const wantedLeft = anchor === null || anchor === undefined ? 268 : anchor.right + 10
+        const wantedLeft = anchor === null || anchor === undefined ? 268 : anchor.right
         const left = Math.max(12, Math.min(wantedLeft, viewportWidth - width - 12))
         // The height is fixed: switching to a day with more or fewer sessions
         // must not resize the card, or the grid would slide under the pointer.
@@ -1117,19 +1591,79 @@ window.__ModuleLoader__.load({
       // The look the reader picked: a plain colour wash or a local photo layered
       // under the card's own surface, plus the colour family below.
       const background = look.background
+      // Zoom scales the layer, and the extra overflow is panned with a
+      // translation: `background-position` alone can only move the photo along
+      // the axis that `cover` actually crops, so a landscape photo in the tall
+      // window could never be moved up or down.
+      const zoomFactor = background.imageZoom / 100
+      const panOf = (value) => panPercent(value, zoomFactor)
+      // Photo mode keeps the same colour wash underneath, so the photo is
+      // blended with the colour/opacity chosen in colour mode instead of the
+      // theme surface (and dropping the wash altogether looked washed out).
+      const washStyle = { background: 'color-mix(in srgb, ' + background.color + ' ' + background.alpha + '%, transparent)' }
       const backgroundStyle = background.mode === 'color'
-        ? { background: 'color-mix(in srgb, ' + background.color + ' ' + background.alpha + '%, transparent)' }
-        : { '--sc-bg-image': background.image === '' ? 'none' : 'url("' + background.image + '")', '--sc-bg-alpha': String(background.imageAlpha / 100) }
-      const cardStyle = {
-        left: geometry.left + 'px',
-        width: geometry.width + 'px',
+        ? washStyle
+        : {
+          ...washStyle,
+          '--sc-bg-image': background.image === '' ? 'none' : 'url("' + background.image + '")',
+          '--sc-bg-alpha': String(background.imageAlpha / 100),
+          '--sc-bg-x': background.imageX + '%',
+          '--sc-bg-y': background.imageY + '%',
+          '--sc-bg-zoom': String(zoomFactor),
+          '--sc-bg-tx': panOf(background.imageX) + '%',
+          '--sc-bg-ty': panOf(background.imageY) + '%',
+        }
+
+      // The calendar and its look editor share one surface: the shell owns the
+      // position, the background and the outer radius, so the two read as one
+      // shape with a membrane in between rather than two cards side by side.
+      const viewportWidth = typeof window === 'undefined' ? 1440 : window.innerWidth
+      const PANEL_WIDTH = 300
+      let panelWidth = 0
+      let panelOnRight = true
+      let shellLeft = geometry.left
+      if (settingsOpen) {
+        const roomRight = viewportWidth - (geometry.left + geometry.width) - 8
+        const roomLeft = geometry.left - 8
+        if (roomRight >= PANEL_WIDTH) {
+          panelWidth = PANEL_WIDTH
+        } else if (roomLeft >= PANEL_WIDTH) {
+          panelWidth = PANEL_WIDTH
+          panelOnRight = false
+          shellLeft = geometry.left - PANEL_WIDTH
+        } else {
+          // Too narrow for a clean fusion: the editor overlays the seam with the
+          // widest width that still fits, shrinking down to a usable minimum.
+          panelWidth = Math.max(200, roomRight)
+          panelOnRight = true
+        }
+      }
+      const shellStyle = {
+        left: shellLeft + 'px',
+        width: (geometry.width + panelWidth) + 'px',
         height: geometry.height + 'px',
         ...backgroundStyle,
+        ...lookStyle(look),
       }
 
       return h(
-        React.Fragment,
-        null,
+        'div',
+        {
+          className: 'sc-shell',
+          'data-bg': background.mode,
+          style: shellStyle,
+        },
+        panelOnRight
+          ? null
+          : h(SettingsPanel, {
+            t,
+            panelWidth,
+            onRight: false,
+            pinned,
+            onTogglePin: togglePin,
+            settings,
+            panelRef: sideRef,
+          }),
         h(
         'div',
         {
@@ -1141,7 +1675,6 @@ window.__ModuleLoader__.load({
           'data-bg': background.mode,
           'aria-label': t('panel') + ' · ' + t('mode.' + mode),
           tabIndex: -1,
-          style: cardStyle,
         },
         h(
           'div',
@@ -1360,13 +1893,15 @@ window.__ModuleLoader__.load({
               ),
             ),
         ),
-        settingsOpen
+        panelOnRight && settingsOpen
           ? h(SettingsPanel, {
             t,
-            geometry,
+            panelWidth,
+            onRight: true,
+            pinned,
+            onTogglePin: togglePin,
             settings,
             panelRef: sideRef,
-            onClose: () => { setSettingsOpen(false) },
           })
           : null,
       )
@@ -1381,14 +1916,10 @@ window.__ModuleLoader__.load({
      * and switch between. Edits apply live and persist as the working draft.
      */
     function SettingsPanel(props) {
-      const { t, geometry, settings, onClose, panelRef } = props
+      const { t, settings, panelRef, panelWidth, onRight, pinned, onTogglePin } = props
       const look = settings.draft
       const background = look.background
-      const panelWidth = 300
-      const viewportWidth = typeof window === 'undefined' ? 1440 : window.innerWidth
-      const cardRight = geometry.left + geometry.width
-      const onRight = cardRight + panelWidth <= viewportWidth - 8
-      const left = onRight ? cardRight : Math.max(8, geometry.left - panelWidth)
+      const zoomFactor = background.imageZoom / 100
       const [nameDraft, setNameDraft] = React.useState('')
 
       const patchBackground = (patch) => updateSettings((state) => ({
@@ -1399,6 +1930,135 @@ window.__ModuleLoader__.load({
         ...state,
         draft: { ...state.draft, palette },
       }))
+      const patchLook = (patch) => updateSettings((state) => ({
+        ...state,
+        draft: { ...state.draft, ...patch },
+      }))
+      // The swatch the reader last touched: "−" removes that one, so a middle
+      // colour can be dropped without touching the ends.
+      const [picked, setPicked] = React.useState(null)
+      const padHoverRef = React.useRef(false)
+      // Arrow keys work while the pointer is over the pad, not only when it has
+      // focus; capture phase so the calendar's date keys never see them.
+      React.useEffect(() => {
+        const onKeyDown = (event) => {
+          if (!padHoverRef.current) return
+          if (event.altKey || event.ctrlKey || event.metaKey) return
+          const delta = event.key === 'ArrowLeft' ? [1, 0]
+            : event.key === 'ArrowRight' ? [-1, 0]
+              : event.key === 'ArrowUp' ? [0, 1]
+                : event.key === 'ArrowDown' ? [0, -1]
+                  : null
+          if (delta === null) return
+          event.preventDefault()
+          event.stopPropagation()
+          patchBackground({
+            imageX: Math.max(0, Math.min(100, background.imageX + delta[0] * 2)),
+            imageY: Math.max(0, Math.min(100, background.imageY + delta[1] * 2)),
+          })
+        }
+        document.addEventListener('keydown', onKeyDown, true)
+        return () => { document.removeEventListener('keydown', onKeyDown, true) }
+      }, [background.imageX, background.imageY, background.mode])
+
+      // The wheel has to be non-passive to keep the panel from scrolling, so it
+      // is bound natively rather than through React's passive onWheel.
+      React.useEffect(() => {
+        const panel = panelRef.current
+        if (panel === null || panel === undefined) return
+        const onWheel = (event) => {
+          const target = event.target
+          if (!(target instanceof Element) || target.closest('.sc-pad') === null) return
+          event.preventDefault()
+          const step = event.deltaY < 0 ? 5 : -5
+          const next = Math.max(100, Math.min(300, background.imageZoom + step))
+          if (next !== background.imageZoom) patchBackground({ imageZoom: next })
+        }
+        panel.addEventListener('wheel', onWheel, { passive: false })
+        return () => { panel.removeEventListener('wheel', onWheel) }
+      }, [background.imageZoom, background.mode])
+      // One compact slot: a label that resets the value, with the colour under it.
+      /**
+       * One compact slot: the caption, then the colour button with its own 默认
+       * button beside it. The caption never resets anything — every colour has an
+       * explicit control. `gradient` paints the caption with the colour family.
+       */
+      const swatchCell = (labelKey, field, fallback, reset, gradient) => h(
+        'div',
+        { className: 'sc-tripleCell' },
+        h('span', {
+          className: 'sc-tripleLabel' + (gradient ? ' sc-tripleLabelGradient' : ''),
+          style: gradient
+            ? {
+              backgroundImage: 'linear-gradient(90deg, ' + look.palette.join(', ') + ')',
+              WebkitBackgroundClip: 'text',
+              backgroundClip: 'text',
+              color: 'transparent',
+              WebkitTextFillColor: 'transparent',
+            }
+            : undefined,
+        }, t(labelKey)),
+        h(
+          'div',
+          { className: 'sc-tripleRow' },
+          h('input', {
+            type: 'color',
+            className: 'sc-colorInput sc-swatch sc-swatchSmall',
+            value: look[field] === '' ? fallback : look[field],
+            style: { background: look[field] === '' ? fallback : look[field] },
+            onChange: (event) => { patchLook({ [field]: event.target.value.toUpperCase() }) },
+          }),
+          h('button', {
+            type: 'button',
+            className: 'sc-btn sc-btnTiny',
+            title: t('resetValue'),
+            onClick: () => { patchLook({ [field]: reset }) },
+          }, t('bgDefault')),
+        ),
+      )
+
+      const movePicked = (delta) => {
+        if (picked === null) return
+        const to = picked + delta
+        if (to < 0 || to >= look.palette.length) return
+        const next = look.palette.slice()
+        const moved = next.splice(picked, 1)[0]
+        next.splice(to, 0, moved)
+        patchPalette(next)
+        setPicked(to)
+      }
+      const addPaletteColor = () => {
+        if (look.palette.length >= 12) return
+        patchPalette([...look.palette, look.palette[look.palette.length - 1]])
+        setPicked(look.palette.length)
+      }
+      const removePaletteColor = () => {
+        if (look.palette.length <= 2) return
+        const at = picked !== null && picked >= 0 && picked < look.palette.length
+          ? picked
+          : look.palette.length - 1
+        patchPalette(look.palette.filter((_, index) => index !== at))
+        setPicked(null)
+      }
+      /** Colour mode starts from the surface in effect, never from black. */
+      const switchToColor = () => {
+        if (background.mode === 'color') return
+        let color = background.color
+        let alpha = background.alpha
+        if (background.mode === 'default') {
+          const panel = panelRef.current
+          const shell = panel === null || panel === undefined || typeof panel.closest !== 'function'
+            ? null
+            : panel.closest('.sc-shell')
+          const resolved = shell === null ? '' : window.getComputedStyle(shell).backgroundColor
+          const parsed = parseCssColor(resolved)
+          if (parsed !== null) {
+            color = parsed.color
+            alpha = parsed.alpha
+          }
+        }
+        patchBackground({ mode: 'color', color, alpha })
+      }
 
       const pickImage = (event) => {
         const file = event.target.files !== null && event.target.files !== undefined ? event.target.files[0] : undefined
@@ -1407,15 +2067,23 @@ window.__ModuleLoader__.load({
         reader.onload = () => {
           const image = new Image()
           image.onload = () => {
-            // Downscale before storing: a full-resolution photo would blow the
-            // local storage quota for no visible gain inside a 360px card.
-            const scale = Math.min(1, 1600 / Math.max(image.width, image.height))
+            // Cap the stored photo rather than downscale it hard: the card is
+            // 360 CSS px wide, but at 2x density and 300% zoom it can show about
+            // 2160 device pixels, so 2400 keeps it sharp. WebP keeps that size
+            // affordable in localStorage.
+            const scale = Math.min(1, 2400 / Math.max(image.width, image.height))
             const canvas = document.createElement('canvas')
             canvas.width = Math.max(1, Math.round(image.width * scale))
             canvas.height = Math.max(1, Math.round(image.height * scale))
             const context = canvas.getContext('2d')
             if (context !== null) context.drawImage(image, 0, 0, canvas.width, canvas.height)
-            patchBackground({ mode: 'image', image: canvas.toDataURL('image/jpeg', 0.82) })
+            const lossy = canvas.toDataURL('image/webp', 0.92)
+            // Engines without WebP encoding silently return PNG; fall back to a
+            // high-quality JPEG rather than storing a huge PNG.
+            patchBackground({
+              mode: 'image',
+              image: lossy.startsWith('data:image/webp') ? lossy : canvas.toDataURL('image/jpeg', 0.9),
+            })
           }
           image.src = String(reader.result)
         }
@@ -1424,12 +2092,33 @@ window.__ModuleLoader__.load({
 
       const saveProfile = () => updateSettings((state) => ({
         ...state,
-        profiles: { ...state.profiles, [state.active]: state.draft },
+        profiles: { ...state.profiles, [state.active]: cloneLook(state.draft) },
       }))
-      const saveAsProfile = () => updateSettings((state) => {
-        const name = nameDraft.trim() === '' ? t('untitledProfile') : nameDraft.trim()
-        return { ...state, active: name, profiles: { ...state.profiles, [name]: state.draft } }
-      })
+      const saveAsProfile = () => {
+        updateSettings((state) => {
+          const name = nameDraft.trim() === '' ? t('untitledProfile') : nameDraft.trim()
+          return { ...state, active: name, profiles: { ...state.profiles, [name]: cloneLook(state.draft) } }
+        })
+        setNameDraft('')
+      }
+      // Rename the profile in effect: the name field is the new name, and the
+      // built-in default has no name of its own to change.
+      const renameProfile = () => {
+        const name = nameDraft.trim()
+        if (name === '') return
+        updateSettings((state) => {
+          // The built-in look has no saved entry of its own, so renaming it
+          // stores the current draft under the new name instead.
+          const value = state.profiles[state.active] !== undefined
+            ? cloneLook(state.profiles[state.active])
+            : cloneLook(state.draft)
+          const profiles = { ...state.profiles }
+          delete profiles[state.active]
+          profiles[name] = value
+          return { ...state, active: name, profiles }
+        })
+        setNameDraft('')
+      }
       const removeProfile = () => updateSettings((state) => {
         const profiles = { ...state.profiles }
         delete profiles[state.active]
@@ -1440,7 +2129,9 @@ window.__ModuleLoader__.load({
         updateSettings((state) => ({
           ...state,
           active: name,
-          draft: name === '默认' ? defaultSettings() : (state.profiles[name] !== undefined ? state.profiles[name] : defaultSettings()),
+          draft: name === '默认'
+            ? defaultSettings()
+            : cloneLook(state.profiles[name] !== undefined ? state.profiles[name] : defaultSettings()),
         }))
       }
 
@@ -1453,7 +2144,8 @@ window.__ModuleLoader__.load({
           className: onRight ? 'sc-side' : 'sc-side sc-sideLeft',
           role: 'dialog',
           'aria-label': t('settings'),
-          style: { left: left + 'px', width: panelWidth + 'px', height: geometry.height + 'px' },
+          'data-bg': background.mode,
+          style: { width: panelWidth + 'px' },
         },
         h(
           'div',
@@ -1461,29 +2153,40 @@ window.__ModuleLoader__.load({
           h('span', { className: 'sc-sideTitle' }, t('settings')),
           h('button', {
             type: 'button',
-            className: 'sc-sideClose',
-            'aria-label': t('close'),
-            title: t('close'),
-            onClick: onClose,
-          }, h(CloseGlyph)),
+            className: 'sc-pinBtn',
+            'aria-pressed': pinned ? 'true' : 'false',
+            'aria-label': pinned ? t('unpin') : t('pin'),
+            title: pinned ? t('unpin') : t('pin'),
+            onClick: onTogglePin,
+          }, h(PinGlyph, { size: 13 })),
         ),
         h(
           'div',
           { className: 'sc-sideBody' },
+          // ---- the sidebar entry, first because it sits outside the calendar ----
+          h('section', { className: 'sc-section' },
+            h('div', { className: 'sc-sectionTitle' }, t('pluginButton')),
+            h('div', { className: 'sc-triple sc-triple2' },
+              swatchCell('launchIcon', 'launchIcon', '#4D6BFE', ''),
+              swatchCell('launchText', 'launchText', '#808080', ''),
+              swatchCell('launchBorder', 'launchBorder', '#808080', ''),
+              swatchCell('launchBg', 'launchBg', '#808080', ''),
+            ),
+          ),
           // ---- background ----
           h('section', { className: 'sc-section' },
             h('div', { className: 'sc-sectionTitle' }, t('background')),
             h(
               'div',
               { className: 'sc-tabs' },
-              [['default', t('bgDefault')], ['color', t('bgColor')], ['image', t('bgImage')]].map(([value, label]) => h(
+              [['color', t('bgColor')], ['image', t('bgImage')]].map(([value, label]) => h(
                 'button',
                 {
                   key: value,
                   type: 'button',
                   className: 'sc-tab',
                   'aria-pressed': background.mode === value ? 'true' : 'false',
-                  onClick: () => { patchBackground({ mode: value }) },
+                  onClick: () => { if (value === 'color') switchToColor(); else { patchBackground({ mode: value }) } },
                 },
                 label,
               )),
@@ -1492,24 +2195,21 @@ window.__ModuleLoader__.load({
               ? h(
                 React.Fragment,
                 null,
-                h('label', { className: 'sc-field' },
+                h('div', { className: 'sc-field' },
                   h('span', { className: 'sc-label' }, t('color')),
                   h('input', {
                     type: 'color',
                     className: 'sc-colorInput',
                     value: background.color,
+                    style: { background: background.color },
                     onChange: (event) => { patchBackground({ color: event.target.value.toUpperCase() }) },
                   }),
-                  h('input', {
-                    type: 'text',
-                    className: 'sc-hexInput',
-                    value: background.color,
-                    spellCheck: false,
-                    onChange: (event) => {
-                      const value = event.target.value.trim()
-                      if (/^#[0-9a-fA-F]{6}$/.test(value)) patchBackground({ color: value.toUpperCase() })
-                    },
-                  }),
+                  h('button', {
+                    type: 'button',
+                    className: 'sc-btn sc-btnTiny',
+                    title: t('bgDefault'),
+                    onClick: () => { patchBackground({ mode: 'default' }) },
+                  }, t('bgDefault')),
                 ),
                 h('label', { className: 'sc-field' },
                   h('span', { className: 'sc-label' }, t('opacity')),
@@ -1529,16 +2229,114 @@ window.__ModuleLoader__.load({
               ? h(
                 React.Fragment,
                 null,
-                h('label', { className: 'sc-field sc-fieldFile' },
-                  h('span', { className: 'sc-label' }, background.image === '' ? t('pickImage') : t('replaceImage')),
-                  h('input', { type: 'file', accept: 'image/*', className: 'sc-file', onChange: pickImage }),
-                ),
                 background.image === ''
-                  ? null
+                  ? h('label', { className: 'sc-filePick' },
+                    h('span', null, t('pickImage')),
+                    h('input', { type: 'file', accept: 'image/*', className: 'sc-fileHidden', onChange: pickImage }),
+                  )
                   : h(
                     React.Fragment,
                     null,
-                    h('div', { className: 'sc-photo', style: { backgroundImage: 'url("' + background.image + '")' } }),
+                    h('div', { className: 'sc-photoRow' },
+                      h('label', {
+                        className: 'sc-photo',
+                        title: t('replaceImage'),
+                        style: { backgroundImage: 'url("' + background.image + '")' },
+                      },
+                      h('input', { type: 'file', accept: 'image/*', className: 'sc-fileHidden', onChange: pickImage }),
+                      ),
+                      h('div', {
+                        className: 'sc-pad',
+                        title: t('photoPositionHint'),
+                        'aria-label': t('photoPositionHint'),
+                        tabIndex: 0,
+                        onPointerEnter: () => { padHoverRef.current = true },
+                        onPointerLeave: () => { padHoverRef.current = false },
+                        onKeyDown: (event) => {
+                          // `background-position` runs opposite to the visual
+                          // direction, so left/up add and right/down subtract.
+                          const delta = event.key === 'ArrowLeft' ? [1, 0]
+                            : event.key === 'ArrowRight' ? [-1, 0]
+                              : event.key === 'ArrowUp' ? [0, 1]
+                                : event.key === 'ArrowDown' ? [0, -1]
+                                  : null
+                          if (delta === null) return
+                          event.preventDefault()
+                          event.stopPropagation()
+                          patchBackground({
+                            imageX: Math.max(0, Math.min(100, background.imageX + delta[0] * 2)),
+                            imageY: Math.max(0, Math.min(100, background.imageY + delta[1] * 2)),
+                          })
+                        },
+                        onPointerDown: (event) => {
+                          event.preventDefault()
+                          const pad = event.currentTarget
+                          if (typeof pad.setPointerCapture === 'function') {
+                            try { pad.setPointerCapture(event.pointerId) } catch { /* best effort */ }
+                          }
+                          const rect = pad.getBoundingClientRect()
+                          const startX = event.clientX
+                          const startY = event.clientY
+                          const fromX = background.imageX
+                          const fromY = background.imageY
+                          const clamp = (value) => Math.max(0, Math.min(100, value))
+                          // Relative drag: the photo moves with the pointer from
+                          // wherever it is; a plain click leaves it alone. The
+                          // values are mirrored because `background-position`
+                          // moves the photo the other way round.
+                          let dragging = false
+                          const onMove = (moveEvent) => {
+                            const dx = moveEvent.clientX - startX
+                            const dy = moveEvent.clientY - startY
+                            if (!dragging && Math.abs(dx) < 2 && Math.abs(dy) < 2) return
+                            dragging = true
+                            patchBackground({
+                              imageX: Math.round(clamp(fromX - (dx / rect.width) * 100)),
+                              imageY: Math.round(clamp(fromY - (dy / rect.height) * 100)),
+                            })
+                          }
+                          const onUp = () => {
+                            window.removeEventListener('pointermove', onMove)
+                            window.removeEventListener('pointerup', onUp)
+                          }
+                          window.addEventListener('pointermove', onMove)
+                          window.addEventListener('pointerup', onUp)
+                        },
+                      },
+                      h('span', {
+                        className: 'sc-padLayer',
+                        style: {
+                          backgroundImage: 'url("' + background.image + '")',
+                          backgroundPosition: background.imageX + '% ' + background.imageY + '%',
+                          transform: 'translate(' + panPercent(background.imageX, zoomFactor) + '%, ' + panPercent(background.imageY, zoomFactor) + '%) scale(' + zoomFactor + ')',
+                        },
+                      }),
+                      h('button', {
+                        type: 'button',
+                        className: 'sc-padReset',
+                        title: t('resetPosition'),
+                        'aria-label': t('resetPosition'),
+                        onPointerDown: (event) => { event.stopPropagation() },
+                        onClick: (event) => {
+                          event.stopPropagation()
+                          patchBackground({ imageX: 50, imageY: 50 })
+                        },
+                      }, '↺'),
+                      ),
+                    ),
+                    h('label', { className: 'sc-field' },
+                      h('span', { className: 'sc-label' }, t('zoom')),
+                      h('input', {
+                        type: 'range',
+                        className: 'sc-range',
+                        min: 100,
+                        max: 300,
+                        step: 5,
+                        value: background.imageZoom,
+                        onChange: (event) => { patchBackground({ imageZoom: Number(event.target.value) }) },
+                      }),
+                      h('span', { className: 'sc-value' }, background.imageZoom + '%'),
+                    ),
                     h('label', { className: 'sc-field' },
                       h('span', { className: 'sc-label' }, t('opacity')),
                       h('input', {
@@ -1554,78 +2352,116 @@ window.__ModuleLoader__.load({
                     h('button', {
                       type: 'button',
                       className: 'sc-btn',
-                      onClick: () => { patchBackground({ image: '', mode: 'default' }) },
+                      // Drop only the photo: the reader stays in photo mode and
+                      // can pick another one straight away.
+                      onClick: () => { patchBackground({ image: '' }) },
                     }, t('removeImage')),
                   ),
               )
               : null,
-            h('button', {
-              type: 'button',
-              className: 'sc-btn sc-btnWide',
-              onClick: () => { patchBackground({ ...DEFAULT_BACKGROUND }) },
-            }, t('resetBackground')),
+          ),
+          // ---- theme colours: the three colours share one row ----------
+          h('section', { className: 'sc-section' },
+            h('div', { className: 'sc-sectionTitle' }, t('theme')),
+            h('div', { className: 'sc-triple' },
+              swatchCell('textColor', 'text', '#808080', '', true),
+              swatchCell('borderColor', 'border', '#808080', ''),
+              swatchCell('accentColor', 'accent', '#4D6BFE', DEFAULT_ACCENT),
+            ),
+            h('div', { className: 'sc-cell2 sc-cell2Wide' },
+              h(FontPicker, {
+                t,
+                value: look.font,
+                weight: look.fontWeight,
+                recent: look.fontRecent,
+                onPick: (family, pickedWeight) => {
+                  if (family === '') {
+                    patchLook({ font: '', fontWeight: '' })
+                    return
+                  }
+                  const id = family + '|' + pickedWeight
+                  const nextRecent = [id, ...look.fontRecent.filter((entry) => entry !== id)].slice(0, 3)
+                  patchLook({ font: family, fontWeight: String(pickedWeight), fontRecent: nextRecent })
+                },
+              }),
+            ),
           ),
           // ---- colour family ----
-          h('section', { className: 'sc-section' },
-            h('div', { className: 'sc-sectionTitle' }, t('palette')),
+          h('section', { className: 'sc-section sc-sectionPalette' },
+            h(
+              'div',
+              { className: 'sc-sectionHead' },
+              h('span', { className: 'sc-sectionTitle' }, t('palette')),
+              h('button', {
+                type: 'button',
+                className: 'sc-iconBtn sc-iconBtnAdd',
+                'aria-label': t('addColor'),
+                title: t('addColor'),
+                disabled: look.palette.length >= 12,
+                onClick: addPaletteColor,
+              }, '+'),
+              h('button', {
+                type: 'button',
+                className: 'sc-iconBtn',
+                'aria-label': t('removeColor'),
+                title: t('removeColor'),
+                disabled: look.palette.length <= 2,
+                onClick: removePaletteColor,
+              }, '−'),
+              h('button', {
+                type: 'button',
+                className: 'sc-iconBtn',
+                'aria-label': t('moveLeft'),
+                title: t('moveLeft'),
+                disabled: picked === null || picked <= 0,
+                onClick: () => { movePicked(-1) },
+              }, h(ChevronGlyph, { size: 12, direction: 'left' })),
+              h('button', {
+                type: 'button',
+                className: 'sc-iconBtn',
+                'aria-label': t('moveRight'),
+                title: t('moveRight'),
+                disabled: picked === null || picked >= look.palette.length - 1,
+                onClick: () => { movePicked(1) },
+              }, h(ChevronGlyph, { size: 12, direction: 'right' })),
+            ),
+            h('div', { className: 'sc-paletteLine' },
             h('div', { className: 'sc-palette' }, look.palette.map((color, index) => h(
               'div',
               // The key must not contain the colour: a changing key remounts the
               // row and macOS closes the colour panel the drag is happening in.
-              { key: index, className: 'sc-paletteRow' },
+              {
+                key: index,
+                className: 'sc-paletteRow' + (picked === index ? ' sc-paletteRowPicked' : ''),
+                onPointerDown: () => { setPicked(index) },
+              },
               h('input', {
                 type: 'color',
-                className: 'sc-colorInput',
+                className: 'sc-colorInput sc-swatch',
                 value: color,
+                title: color,
+                style: { background: color },
                 onChange: (event) => {
                   const next = look.palette.slice()
                   next[index] = event.target.value.toUpperCase()
                   patchPalette(next)
                 },
               }),
-              h('input', {
-                type: 'text',
-                className: 'sc-hexInput',
-                value: color,
-                spellCheck: false,
-                onChange: (event) => {
-                  const value = event.target.value.trim()
-                  if (!/^#[0-9a-fA-F]{6}$/.test(value)) return
-                  const next = look.palette.slice()
-                  next[index] = value.toUpperCase()
-                  patchPalette(next)
-                },
-              }),
-              look.palette.length > 2
-                ? h('button', {
-                  type: 'button',
-                  className: 'sc-iconBtn',
-                  'aria-label': t('removeColor'),
-                  title: t('removeColor'),
-                  onClick: () => { patchPalette(look.palette.filter((_, at) => at !== index)) },
-                }, '−')
-                : null,
             ))),
-            look.palette.length < 12
-              ? h('button', {
-                type: 'button',
-                className: 'sc-btn',
-                onClick: () => { patchPalette([...look.palette, look.palette[look.palette.length - 1]]) },
-              }, t('addColor'))
-              : null,
             h('button', {
               type: 'button',
-              className: 'sc-btn sc-btnWide',
-              onClick: () => { patchPalette(PALETTE.slice()) },
+              className: 'sc-btn sc-btnTiny sc-paletteReset',
+              title: t('resetPalette'),
+              onClick: () => { patchPalette(PALETTE.slice()); setPicked(null) },
             }, t('resetPalette')),
-            h('p', { className: 'sc-hint' }, t('paletteHint')),
+            ),
           ),
           // ---- profiles ----
           h('section', { className: 'sc-section' },
             h('div', { className: 'sc-sectionTitle' }, t('profiles')),
             h('select', { className: 'sc-select', value: settings.active, onChange: switchProfile },
               profileNames.map((name) => h('option', { key: name, value: name }, name))),
-            h('div', { className: 'sc-row' },
+            h('div', { className: 'sc-panelRow' },
               h('input', {
                 type: 'text',
                 className: 'sc-textInput',
@@ -1640,7 +2476,7 @@ window.__ModuleLoader__.load({
                 onClick: saveAsProfile,
               }, t('saveAsProfile')),
             ),
-            h('div', { className: 'sc-row' },
+            h('div', { className: 'sc-panelRow' },
               h('button', {
                 type: 'button',
                 className: 'sc-btn',
@@ -1649,11 +2485,17 @@ window.__ModuleLoader__.load({
               h('button', {
                 type: 'button',
                 className: 'sc-btn',
+                disabled: nameDraft.trim() === '',
+                title: t('renameProfile'),
+                onClick: renameProfile,
+              }, t('renameProfile')),
+              h('button', {
+                type: 'button',
+                className: 'sc-btn',
                 disabled: settings.active === '默认',
                 onClick: removeProfile,
               }, t('deleteProfile')),
             ),
-            h('p', { className: 'sc-hint' }, t('profilesHint')),
           ),
         ),
       )
@@ -1669,14 +2511,49 @@ window.__ModuleLoader__.load({
     // ---------------------------------------------------------------------
 
     const styles = `
-      /* Both seats name the same accent, so the row and the card it opens
-         share one colour. */
-      .sc-stack,
-      .sc-card {
-        /* The brand blue from DSH's own mark, at the owner's explicit request
-           for a brighter accent; it is one hue in both themes. */
-        --sc-calendar-accent: #4D6BFE;
+      /* Text should sit in the same place whichever family is chosen. Every
+         font puts a different amount of space above the cap height and below
+         the baseline, and a centred box then pushes the glyphs up or down.
+         Trimming the line box to cap-height/baseline makes that space zero, so
+         centring becomes family-independent. Engines without the property
+         simply ignore it. */
+      .sc-shell,
+      .sc-shell *,
+      .sc-stack button {
+        text-box-trim: trim-both;
+        text-box-edge: cap alphabetic;
       }
+      /* The font list previews keep their natural leading: trimming squeezed
+         the rows on top of each other. */
+      .sc-fontPicker,
+      .sc-fontPicker *,
+      .sc-fontMenu,
+      .sc-fontMenu * {
+        text-box-trim: none;
+        text-box-edge: auto;
+      }
+      /* Single-line labels clip themselves for the ellipsis, and a trimmed
+         line box is shorter than a CJK glyph, so the top and bottom of the
+         characters were being cut off. These keep their natural box; a
+         sub-pixel drift per family is invisible at this size. */
+      .sc-tripleLabel,
+      .sc-cell2Label,
+      .sc-launchLabel,
+      .sc-title,
+      .sc-dayLabel,
+      .sc-groupTitle,
+      .sc-rowTitle,
+      .sc-sectionTitle,
+      .sc-fontBtnLabel {
+        text-box-trim: none;
+        text-box-edge: auto;
+      }
+      .sc-fontItem {
+        line-height: 1.6;
+      }
+      /* The brand blue from DSH's own mark, at the owner's explicit request for
+         a brighter accent; it is one hue in both themes. Each seat's container
+         can override it inline when the reader picks another colour. */
       .sc-stack {
         flex: 1 1 auto;
         min-width: 0;
@@ -1705,25 +2582,24 @@ window.__ModuleLoader__.load({
         padding: 8px 12px;
         margin: 0;
         box-sizing: border-box;
-        border: 1px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12));
+        border: 1px solid var(--sc-launch-border, var(--sc-border, var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12))));
         border-radius: var(--dsw-radius-md, 10px);
-        background: transparent;
-        color: var(--dsw-alias-label-primary);
+        background: var(--sc-launch-bg, transparent);
+        color: var(--sc-launch-text, var(--sc-text-strong, var(--dsw-alias-label-primary)));
         font: inherit;
         font-size: 14px;
         font-weight: 500;
-        line-height: 22px;
         white-space: nowrap;
         cursor: pointer;
         overflow: hidden;
       }
       .sc-launch svg {
         flex: none;
-        color: var(--sc-calendar-accent);
+        color: var(--sc-launch-icon, var(--sc-calendar-accent));
       }
       .sc-launch[aria-expanded='true'] {
-        border-color: color-mix(in srgb, var(--sc-calendar-accent) 45%, transparent);
-        background: color-mix(in srgb, var(--sc-calendar-accent) 15%, transparent);
+        border-color: var(--sc-launch-border, color-mix(in srgb, var(--sc-calendar-accent) 45%, transparent));
+        background: var(--sc-launch-bg, color-mix(in srgb, var(--sc-calendar-accent) 15%, transparent));
       }
       .sc-launch:focus-visible {
         outline: 2px solid var(--dsw-focus-ring-color, var(--sc-calendar-accent));
@@ -1740,96 +2616,120 @@ window.__ModuleLoader__.load({
         height: 36px;
         padding: 0;
       }
-      /* The look editor, attached flush to the calendar's side. */
+      /* The look editor: a second column of the same surface, divided from the
+         calendar by a hairline membrane. */
       .sc-side {
-        position: fixed;
-        top: 0;
-        bottom: 0;
-        margin-top: auto;
-        margin-bottom: auto;
-        z-index: 1;
+        position: relative;
+        z-index: 0;
+        flex: none;
         display: flex;
         flex-direction: column;
-        max-height: calc(100vh - 24px);
+        height: 100%;
         box-sizing: border-box;
-        border: 1px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12));
-        border-left: 0;
-        border-radius: 0 16px 16px 0;
-        background: var(--dsw-specific-menu, var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1)));
-        box-shadow: var(--dsw-elevation-prominent);
-        color: var(--dsw-alias-label-primary);
+        border-left: 0.5px solid var(--sc-border, var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12)));
+        background: transparent;
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         font-size: 12.5px;
         overflow: hidden;
       }
       .sc-sideLeft {
-        border-left: 1px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12));
-        border-right: 0;
-        border-radius: 16px 0 0 16px;
+        border-left: 0;
+        border-right: 0.5px solid var(--sc-border, var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12)));
       }
       .sc-sideHead {
         flex: none;
         display: flex;
         align-items: center;
         gap: 6px;
-        padding: 8px 10px;
-        border-bottom: 0.5px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12));
+        padding: 5px 10px;
+        border-bottom: 0.5px solid var(--sc-border, var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12)));
       }
       .sc-sideTitle {
         flex: 1 1 auto;
         font-size: 13px;
         font-weight: 600;
       }
-      .sc-sideClose {
+      .sc-pinBtn {
         flex: none;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 22px;
-        height: 22px;
+        width: 24px;
+        height: 24px;
         padding: 0;
         border: 0;
         border-radius: 6px;
         background: transparent;
-        color: var(--dsw-alias-label-secondary);
+        color: var(--sc-text-dim, var(--dsw-alias-label-tertiary));
         cursor: pointer;
       }
-      .sc-sideClose:hover {
-        background: color-mix(in srgb, var(--dsw-alias-label-primary) 9%, transparent);
-        color: var(--dsw-alias-label-primary);
+      .sc-pinBtn:hover {
+        background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 9%, transparent);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
+      }
+      .sc-pinBtn[aria-pressed='true'] {
+        background: color-mix(in srgb, var(--sc-calendar-accent) 16%, transparent);
+        color: var(--sc-calendar-accent);
       }
       .sc-sideBody {
         flex: 1 1 auto;
         min-height: 0;
+        /* The editor never shows a scrollbar, but the wheel still reaches the
+           last section on a short window instead of clipping it. */
         overflow-y: auto;
-        padding: 4px 10px 12px;
+        scrollbar-width: none;
+        padding: 2px 10px 8px;
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: 8px;
+      }
+      .sc-sideBody::-webkit-scrollbar {
+        width: 0;
+        height: 0;
+      }
+      /* The colour list scrolls sideways, not the editor: it keeps its own
+         height like every other section. */
+      .sc-sectionPalette {
+        flex: none;
       }
       .sc-section {
         display: flex;
         flex-direction: column;
-        gap: 7px;
-        padding-top: 8px;
-        border-top: 0.5px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12));
+        gap: 5px;
+        padding-top: 6px;
+        border-top: 0.5px solid var(--sc-border, var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12)));
       }
       .sc-section:first-child {
         border-top: 0;
         padding-top: 2px;
       }
+      .sc-sectionHead {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .sc-sectionHead .sc-sectionTitle {
+        flex: 1 1 auto;
+      }
+      .sc-sectionHead .sc-iconBtn {
+        width: 20px;
+        height: 20px;
+        font-size: 14px;
+      }
       .sc-sectionTitle {
-        font-size: 11.5px;
+        font-size: 13px;
         font-weight: 600;
-        color: var(--dsw-alias-label-secondary);
+        letter-spacing: 0.01em;
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         text-transform: none;
       }
       .sc-tabs {
         display: flex;
         gap: 2px;
         padding: 2px;
-        border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+        border: 1px solid var(--sc-border, var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1)));
         border-radius: 8px;
-        background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+        background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 5%, transparent);
       }
       .sc-tab {
         flex: 1 1 0;
@@ -1838,56 +2738,79 @@ window.__ModuleLoader__.load({
         border: 0;
         border-radius: 6px;
         background: transparent;
-        color: var(--dsw-alias-label-secondary);
+        color: var(--sc-text, var(--dsw-alias-label-secondary));
         font: inherit;
         font-size: 12px;
         cursor: pointer;
       }
       .sc-tab[aria-pressed='true'] {
         background: color-mix(in srgb, var(--sc-calendar-accent) 16%, transparent);
-        color: var(--dsw-alias-label-primary);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         font-weight: 600;
+      }
+      .sc-field .sc-colorInput {
+        width: 34px;
+        height: 24px;
       }
       .sc-field {
         display: flex;
         align-items: center;
         gap: 8px;
       }
-      .sc-fieldFile {
-        cursor: pointer;
-      }
       .sc-label {
         flex: none;
         min-width: 52px;
-        color: var(--dsw-alias-label-secondary);
+        color: var(--sc-text, var(--dsw-alias-label-secondary));
       }
       .sc-value {
         flex: none;
         min-width: 38px;
         text-align: right;
         font-variant-numeric: tabular-nums;
-        color: var(--dsw-alias-label-secondary);
+        color: var(--sc-text, var(--dsw-alias-label-secondary));
       }
+      /* Every colour control is framed: the swatch still fills the inside. */
       .sc-colorInput {
         flex: none;
         width: 30px;
         height: 24px;
         padding: 0;
-        border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
-        border-radius: 6px;
-        background: transparent;
+        box-sizing: border-box;
+        border: 1px solid var(--sc-border, var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1)));
+        border-radius: 7px;
+        background: none;
         cursor: pointer;
+        -webkit-appearance: none;
+        appearance: none;
       }
-      .sc-hexInput,
+      .sc-colorInput:hover {
+        border-color: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 35%, transparent);
+      }
+      .sc-colorInput::-webkit-color-swatch-wrapper {
+        padding: 0;
+      }
+      /* The colour is drawn as the input's own background, so it fills exactly
+         the border's shape; the native swatch is only the click target. */
+      .sc-colorInput::-webkit-color-swatch {
+        border: 0;
+        border-radius: inherit;
+        opacity: 0;
+      }
+      /* Same box as the 默认 button beside it: height, radius and frame match. */
+      .sc-swatch {
+        width: 26px;
+        height: 24px;
+        border-radius: 7px;
+      }
       .sc-textInput {
         flex: 1 1 auto;
         min-width: 0;
         height: 24px;
         padding: 0 8px;
-        border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+        border: 1px solid var(--sc-border, var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1)));
         border-radius: 6px;
-        background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
-        color: var(--dsw-alias-label-primary);
+        background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 4%, transparent);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         font: inherit;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         font-size: 11.5px;
@@ -1897,33 +2820,122 @@ window.__ModuleLoader__.load({
         min-width: 0;
         accent-color: var(--sc-calendar-accent);
       }
-      .sc-file {
-        flex: 1 1 auto;
-        min-width: 0;
-        font-size: 11.5px;
-        color: var(--dsw-alias-label-secondary);
+      /* The picker is our own button; the native control stays off-screen, so
+         its "no file chosen" line never shows. */
+      .sc-filePick {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        min-height: 26px;
+        padding: 3px 10px;
+        box-sizing: border-box;
+        border: 1px solid var(--sc-border, var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.12)));
+        border-radius: 7px;
+        background: transparent;
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .sc-filePick:hover {
+        background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 8%, transparent);
+      }
+      .sc-fileHidden {
+        display: none;
+      }
+      .sc-photoRow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
       }
       .sc-photo {
+        position: relative;
+        flex: 1 1 auto;
+        display: block;
         height: 84px;
-        border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+        box-sizing: border-box;
+        overflow: hidden;
+        cursor: pointer;
+        border: 1px solid var(--sc-border, var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1)));
         border-radius: 8px;
+        /* The thumbnail is a still frame: filled and centred, never panned. */
         background-size: cover;
         background-position: center;
+        background-repeat: no-repeat;
+      }
+      /* Drag pad: the same photo, smaller; the dot is where the photo is
+         anchored inside the frame. */
+      .sc-pad {
+        position: relative;
+        flex: none;
+        width: 84px;
+        height: 84px;
+        box-sizing: border-box;
+        border: 1px solid var(--sc-border, var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1)));
+        border-radius: 8px;
+        overflow: hidden;
+        background-size: cover;
+        background-position: center;
+        cursor: grab;
+        touch-action: none;
+      }
+      .sc-padReset {
+        position: absolute;
+        top: 3px;
+        right: 3px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: color-mix(in srgb, #000 45%, transparent);
+        color: #fff;
+        font-size: 11px;
+        line-height: 1;
+        cursor: pointer;
+      }
+      .sc-padReset:hover {
+        background: color-mix(in srgb, #000 65%, transparent);
+      }
+      .sc-pad:focus-visible {
+        outline: 2px solid var(--dsw-focus-ring-color, var(--sc-calendar-accent));
+        outline-offset: -2px;
+      }
+      /* The pad previews the photo with the framing in effect, so dragging shows
+         the result directly. */
+      .sc-padLayer {
+        position: absolute;
+        inset: 0;
+        background-size: cover;
+        background-position: center;
+        pointer-events: none;
       }
       .sc-btn {
         flex: none;
         min-height: 26px;
         padding: 3px 10px;
-        border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.12));
+        border: 1px solid var(--sc-border, var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.12)));
         border-radius: 7px;
         background: transparent;
-        color: var(--dsw-alias-label-primary);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         font: inherit;
         font-size: 12px;
         cursor: pointer;
       }
       .sc-btn:hover:enabled {
-        background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+        background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 8%, transparent);
+      }
+      .sc-btn:active:enabled {
+        background: color-mix(in srgb, var(--sc-calendar-accent) 22%, transparent);
+        border-color: color-mix(in srgb, var(--sc-calendar-accent) 55%, transparent);
+      }
+      .sc-btn[aria-pressed='true'] {
+        border-color: color-mix(in srgb, var(--sc-calendar-accent) 55%, transparent);
+        background: color-mix(in srgb, var(--sc-calendar-accent) 14%, transparent);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
       }
       .sc-btn:disabled {
         opacity: 0.45;
@@ -1934,34 +2946,235 @@ window.__ModuleLoader__.load({
       }
       .sc-iconBtn {
         flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         width: 22px;
         height: 22px;
         padding: 0;
         border: 0;
         border-radius: 6px;
         background: transparent;
-        color: var(--dsw-alias-label-secondary);
+        color: var(--sc-text, var(--dsw-alias-label-secondary));
         font: inherit;
         font-size: 14px;
         line-height: 1;
         cursor: pointer;
       }
       .sc-iconBtn:hover {
-        background: color-mix(in srgb, var(--dsw-alias-label-primary) 9%, transparent);
-        color: var(--dsw-alias-label-primary);
+        background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 9%, transparent);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
       }
-      .sc-palette {
+      .sc-fontPicker {
+        position: relative;
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .sc-fontBtn {
         display: flex;
-        flex-direction: column;
-        gap: 4px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        width: 100%;
+        height: 26px;
+        padding: 0 8px;
+        border: 1px solid var(--sc-border, var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1)));
+        border-radius: 7px;
+        background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 4%, transparent);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
       }
-      .sc-paletteRow {
+      .sc-fontBtnLabel {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        text-align: left;
+      }
+      .sc-fontCaret {
+        flex: none;
+        color: var(--sc-text-dim, var(--dsw-alias-label-tertiary));
+        font-size: 10px;
+      }
+      .sc-fontSearch {
+        position: sticky;
+        top: -4px;
+        z-index: 1;
+        padding: 2px 2px 6px;
+        background: var(--dsw-specific-menu, var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1)));
+      }
+      .sc-fontSearchInput {
+        width: 100%;
+        box-sizing: border-box;
+        font-family: inherit;
+      }
+      .sc-fontEmpty {
+        padding: 6px 8px;
+        color: var(--sc-text-dim, var(--dsw-alias-label-tertiary));
+        font-size: 12px;
+      }
+      .sc-fontMenu {
+        position: fixed;
+        z-index: 4;
+        overflow-y: auto;
+        padding: 4px;
+        border: 1px solid var(--sc-border, var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1)));
+        border-radius: 8px;
+        background: var(--dsw-specific-menu, var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1)));
+        box-shadow: var(--dsw-elevation-prominent);
+      }
+      .sc-fontItem {
+        display: block;
+        width: 100%;
+        padding: 4px 8px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
+        font-size: 13px;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: pointer;
+      }
+      .sc-fontItem:hover {
+        background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 9%, transparent);
+      }
+      .sc-fontItemAuto {
+        color: var(--sc-text, var(--dsw-alias-label-secondary));
+      }
+      .sc-fontSep {
+        height: 1px;
+        margin: 4px 2px;
+        background: var(--sc-border, var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12)));
+      }
+      .sc-paletteLine {
         display: flex;
         align-items: center;
         gap: 8px;
+        min-width: 0;
       }
-      .sc-row {
+      .sc-paletteReset {
+        flex: none;
+        width: auto;
+        padding: 0 8px;
+        white-space: nowrap;
+      }
+      .sc-palette {
+        flex: 1 1 auto;
+        /* Never shorter than a swatch: a squeezed row clipped their tops. */
+        min-height: 32px;
         display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding: 4px 2px 6px;
+        box-sizing: border-box;
+      }
+      .sc-paletteRow {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 2px;
+      }
+      .sc-paletteRowPicked .sc-swatch {
+        box-shadow: 0 0 0 2px var(--sc-calendar-accent);
+      }
+      /* Paired controls: two columns keep the editor short. */
+      .sc-triple {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+      }
+      .sc-triple2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .sc-tripleCell {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+      }
+      .sc-tripleRow {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+      }
+      .sc-tripleLabel {
+        max-width: 100%;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--sc-text, var(--dsw-alias-label-secondary));
+        font: inherit;
+        font-size: 11px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: pointer;
+      }
+      .sc-tripleLabel {
+        cursor: default;
+      }
+      .sc-tripleLabelGradient:hover {
+        filter: brightness(1.12) saturate(1.1);
+      }
+      .sc-grid2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .sc-cell2 {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+      }
+      .sc-cell2Span {
+        grid-column: 1 / -1;
+      }
+      .sc-cell2Label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--sc-text, var(--dsw-alias-label-secondary));
+        font-size: 11px;
+      }
+      .sc-cell2Row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      /* Exactly the same box as the colour button it sits beside. */
+      .sc-btnTiny {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 24px;
+        padding: 0;
+        box-sizing: border-box;
+        font-size: 11px;
+        border-radius: 7px;
+      }
+      .sc-swatchSmall {
+        width: 34px;
+        height: 24px;
+      }
+      .sc-paletteRow .sc-iconBtn {
+        width: 16px;
+        height: 22px;
+        font-size: 12px;
+      }
+      .sc-panelRow {
+        display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 6px;
       }
@@ -1969,18 +3182,26 @@ window.__ModuleLoader__.load({
         width: 100%;
         height: 26px;
         padding: 0 6px;
-        border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.12));
+        border: 1px solid var(--sc-border, var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.12)));
         border-radius: 7px;
-        background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
-        color: var(--dsw-alias-label-primary);
+        background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 4%, transparent);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         font: inherit;
         font-size: 12px;
       }
-      .sc-hint {
-        margin: 0;
-        color: var(--dsw-alias-label-tertiary);
-        font-size: 11px;
-        line-height: 1.45;
+      /* The editor must not paint the platform's focus ring: clicking a field or
+         a button used to leave a dark outline behind. Keyboard focus gets a soft
+         accent ring instead, and mouse focus shows nothing extra. */
+      .sc-side button:focus,
+      .sc-side select:focus,
+      .sc-side input:focus {
+        outline: none;
+      }
+      .sc-side button:focus-visible,
+      .sc-side select:focus-visible,
+      .sc-side input:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--sc-calendar-accent) 55%, transparent);
       }
       .sc-launchLabel {
         overflow: hidden;
@@ -1990,7 +3211,7 @@ window.__ModuleLoader__.load({
         .sc-launch:hover {
           border-color: color-mix(in srgb, var(--sc-calendar-accent) 68%, transparent);
           background: color-mix(in srgb, var(--sc-calendar-accent) 10%, transparent);
-          color: var(--dsw-alias-label-primary);
+          color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         }
         .sc-launchRail:hover {
           border-color: color-mix(in srgb, var(--sc-calendar-accent) 55%, transparent);
@@ -1998,25 +3219,25 @@ window.__ModuleLoader__.load({
         }
       }
 
-      .sc-card {
+      /* One surface for the calendar and its look editor: the shell owns the
+         position, the background and the outer radius, so the two columns read
+         as a single shape — a cell dividing, not two cards side by side. */
+      .sc-shell {
         position: fixed;
         /* Vertical centring without a transform: auto margins split the free
            space, which keeps the backdrop blur sampling correctly. */
         top: 0;
         bottom: 0;
-        height: min(720px, calc(100vh - 24px));
-        max-height: calc(100vh - 24px);
         margin-top: auto;
         margin-bottom: auto;
         z-index: 1;
         display: flex;
-        flex-direction: column;
-        width: ${CARD_WIDTH}px;
-        max-width: calc(100vw - 24px);
+        flex-direction: row;
+        align-items: stretch;
+        max-height: calc(100vh - 24px);
         box-sizing: border-box;
-        border: 0;
         border-radius: 16px;
-        /* No backdrop-filter here: it promotes the card to its own composited
+        /* No backdrop-filter here: it promotes the surface to its own composited
            layer, and a quick hover's background change can then miss the frame
            that paints before the pointer leaves — the control looks inert when
            the pointer moves fast. The menu token is already 94% opaque, so the
@@ -2026,9 +3247,42 @@ window.__ModuleLoader__.load({
         box-shadow: var(--dsw-elevation-prominent);
         --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
         --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-        color: var(--dsw-alias-label-primary);
+        --sc-calendar-accent: #4D6BFE;
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         font-size: 13px;
-        line-height: 1.5;
+        line-height: normal;
+        overflow: hidden;
+      }
+      /* A local photo sits above the surface at the chosen opacity and spans the
+         whole shape, so it continues across the seam between the columns. */
+      /* Each column carries the photo so it is centred on that column — the
+         calendar first of all — instead of on the fused shape. */
+      .sc-card[data-bg='image']::before,
+      .sc-side[data-bg='image']::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        /* Above the surface, behind every label and control: without this the
+           positioned layer painted over the in-flow content. */
+        z-index: -1;
+        background-image: var(--sc-bg-image, none);
+        background-size: cover;
+        background-position: var(--sc-bg-x, 50%) var(--sc-bg-y, 50%);
+        /* Zoom scales the whole layer; the pan then moves the extra overflow. */
+        transform: translate(var(--sc-bg-tx, 0%), var(--sc-bg-ty, 0%)) scale(var(--sc-bg-zoom, 1));
+        opacity: var(--sc-bg-alpha, 0.6);
+        pointer-events: none;
+      }
+      .sc-card {
+        position: relative;
+        z-index: 0;
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        background: transparent;
         overflow: hidden;
         outline: none;
       }
@@ -2051,8 +3305,7 @@ window.__ModuleLoader__.load({
         text-align: center;
         font-size: 14px;
         font-weight: 600;
-        line-height: 1.5;
-        color: var(--dsw-alias-label-primary);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -2068,33 +3321,21 @@ window.__ModuleLoader__.load({
         border: 0;
         border-radius: 6px;
         background: transparent;
-        color: var(--dsw-alias-label-tertiary);
+        color: var(--sc-text-dim, var(--dsw-alias-label-tertiary));
         cursor: pointer;
       }
       .sc-gearBtn:hover,
       .sc-gearBtn.sc-hot {
-        background: color-mix(in srgb, var(--dsw-alias-label-primary) 9%, transparent);
-        color: var(--dsw-alias-label-primary);
+        background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 9%, transparent);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
       }
       .sc-gearBtn[aria-expanded='true'] {
-        background: color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent);
-        color: var(--dsw-alias-label-primary);
+        background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 12%, transparent);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
       }
       .sc-gearBtn:focus-visible {
         outline: 2px solid var(--dsw-focus-ring-color, var(--sc-calendar-accent));
         outline-offset: -2px;
-      }
-      /* A local photo sits above the card's own surface at the chosen opacity,
-         so the theme still shows through when it is dialled down. */
-      .sc-card[data-bg='image']::before {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background-image: var(--sc-bg-image, none);
-        background-size: cover;
-        background-position: center;
-        opacity: var(--sc-bg-alpha, 0.6);
-        pointer-events: none;
       }
       /* The month row is dressed exactly like the rule switch below it: one
          outlined track holding two-pixel-apart segments. */
@@ -2107,9 +3348,9 @@ window.__ModuleLoader__.load({
         padding: 2px;
         min-height: 30px;
         box-sizing: border-box;
-        border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+        border: 1px solid var(--sc-border, var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1)));
         border-radius: 8px;
-        background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+        background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 5%, transparent);
         user-select: none;
       }
       .sc-navBtn {
@@ -2123,7 +3364,7 @@ window.__ModuleLoader__.load({
         border: 0;
         border-radius: 6px;
         background: transparent;
-        color: var(--dsw-alias-label-secondary);
+        color: var(--sc-text, var(--dsw-alias-label-secondary));
         cursor: pointer;
       }
       .sc-navBtn:focus-visible,
@@ -2137,14 +3378,14 @@ window.__ModuleLoader__.load({
       @media (hover: hover) {
         .sc-navBtn:hover,
         .sc-today:hover {
-          background: color-mix(in srgb, var(--dsw-alias-label-primary) 9%, transparent);
-          color: var(--dsw-alias-label-primary);
+          background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 9%, transparent);
+          color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         }
         /* Both segments react to the pointer: the resting one lifts, the
            pressed one deepens, so a click never reads as "nothing happened". */
         .sc-seg:not([aria-pressed='true']):hover {
           background: var(--dsw-alias-interactive-bg-hover);
-          color: var(--dsw-alias-label-primary);
+          color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         }
         .sc-seg[aria-pressed='true']:hover {
           background: color-mix(in srgb, var(--sc-calendar-accent) 22%, transparent);
@@ -2163,11 +3404,11 @@ window.__ModuleLoader__.load({
          guaranteed repaint, so the controls answer on every entry. */
       .sc-navBtn.sc-hot {
         background: var(--dsw-alias-interactive-bg-hover);
-        color: var(--dsw-alias-label-primary);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
       }
       .sc-today.sc-hot {
         background: var(--dsw-alias-interactive-bg-hover);
-        color: var(--dsw-alias-label-primary);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
       }
       /* The grouping switch gets its own full-width row: two big segments,
          impossible to miss with the pointer. */
@@ -2178,9 +3419,9 @@ window.__ModuleLoader__.load({
         margin: 0 10px 6px;
         padding: 2px;
         box-sizing: border-box;
-        border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+        border: 1px solid var(--sc-border, var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1)));
         border-radius: 8px;
-        background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+        background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 5%, transparent);
       }
       .sc-seg {
         flex: 1 1 0;
@@ -2193,15 +3434,15 @@ window.__ModuleLoader__.load({
         border: 0;
         border-radius: 6px;
         background: transparent;
-        color: var(--dsw-alias-label-secondary);
+        color: var(--sc-text, var(--dsw-alias-label-secondary));
         font: inherit;
         font-size: 12px;
-        line-height: 1;
+        line-height: normal;
         cursor: pointer;
       }
       .sc-seg[aria-pressed='true'] {
         background: color-mix(in srgb, var(--sc-calendar-accent) 16%, transparent);
-        color: var(--dsw-alias-label-primary);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         font-weight: 600;
       }
       .sc-seg:active {
@@ -2213,12 +3454,12 @@ window.__ModuleLoader__.load({
       }
       .sc-navBtn.sc-hot,
       .sc-today.sc-hot {
-        background: color-mix(in srgb, var(--dsw-alias-label-primary) 9%, transparent);
-        color: var(--dsw-alias-label-primary);
+        background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 9%, transparent);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
       }
       .sc-seg.sc-hot {
-        background: color-mix(in srgb, var(--dsw-alias-label-primary) 9%, transparent);
-        color: var(--dsw-alias-label-primary);
+        background: color-mix(in srgb, var(--sc-text-strong, var(--dsw-alias-label-primary)) 9%, transparent);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
       }
       .sc-seg[aria-pressed='true'].sc-hot {
         background: color-mix(in srgb, var(--sc-calendar-accent) 22%, transparent);
@@ -2234,10 +3475,10 @@ window.__ModuleLoader__.load({
         border: 0;
         border-radius: 6px;
         background: transparent;
-        color: var(--dsw-alias-label-secondary);
+        color: var(--sc-text, var(--dsw-alias-label-secondary));
         font: inherit;
         font-size: 12px;
-        line-height: 1;
+        line-height: normal;
         cursor: pointer;
       }
       .sc-weekRow {
@@ -2253,9 +3494,8 @@ window.__ModuleLoader__.load({
         align-items: center;
         justify-content: center;
         height: 24px;
-        color: var(--dsw-alias-label-tertiary);
+        color: var(--sc-text-dim, var(--dsw-alias-label-tertiary));
         font-size: 12px;
-        line-height: 1.6;
       }
       .sc-grid {
         flex: none;
@@ -2269,19 +3509,20 @@ window.__ModuleLoader__.load({
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 2px;
+        gap: 5px;
         height: 38px;
         padding: 0;
         box-sizing: border-box;
-        border: 1.5px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12));
-        border-color: color-mix(in srgb, var(--dsw-alias-label-secondary) 15%, transparent);
+        border: 1.5px solid var(--sc-border, var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12)));
+        /* The neutral frame is a faint ink by default; a custom border colour
+           overrides it like every other outline. */
+        border-color: var(--sc-border, color-mix(in srgb, var(--dsw-alias-label-secondary) 15%, transparent));
         border-radius: 10px;
         background: transparent;
-        color: var(--dsw-alias-label-primary);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         font: inherit;
         font-size: 14px;
         font-variant-numeric: tabular-nums;
-        line-height: 1.6;
         cursor: pointer;
         outline: none;
       }
@@ -2305,7 +3546,7 @@ window.__ModuleLoader__.load({
         inset: -1.5px;
         border-radius: inherit;
         padding: 1.5px;
-        background: var(--sc-ring, var(--dsw-alias-border-l3));
+        background: var(--sc-ring, var(--sc-border, var(--dsw-alias-border-l3)));
         -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
         -webkit-mask-composite: xor;
         mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -2319,7 +3560,7 @@ window.__ModuleLoader__.load({
          light one — because the brand blue on the card was hard to read. The
          underline carries the "today" mark instead. */
       .sc-cellToday .sc-dayNum {
-        color: var(--dsw-alias-label-primary);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         font-weight: 700;
         text-decoration: underline;
         text-decoration-color: color-mix(in srgb, var(--sc-calendar-accent) 70%, transparent);
@@ -2328,14 +3569,13 @@ window.__ModuleLoader__.load({
       }
       .sc-cellSelected {
         background: color-mix(in srgb, var(--sc-calendar-accent) 16%, transparent);
-        color: var(--dsw-alias-label-primary);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         font-weight: 600;
       }
       .sc-cellSelected:not(.sc-cellFilled) {
         border-color: var(--sc-calendar-accent);
       }
       .sc-dayNum {
-        line-height: 18px;
       }
       /* One dot per Workspace present that day; a row holds five, then wraps. */
       .sc-dots {
@@ -2352,13 +3592,13 @@ window.__ModuleLoader__.load({
         width: 5px;
         height: 5px;
         border-radius: 50%;
-        background: var(--sc-dot, var(--dsw-alias-label-tertiary));
+        background: var(--sc-dot, var(--sc-text-dim, var(--dsw-alias-label-tertiary)));
       }
       .sc-divider {
         flex: none;
         height: 1px;
         margin: 0 10px;
-        background: var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06));
+        background: var(--sc-border, var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06)));
       }
       .sc-dayHead {
         flex: none;
@@ -2378,7 +3618,7 @@ window.__ModuleLoader__.load({
       .sc-dayCount {
         flex: none;
         font-size: 11.5px;
-        color: var(--dsw-alias-label-secondary);
+        color: var(--sc-text, var(--dsw-alias-label-secondary));
       }
       .sc-list {
         flex: 1 1 auto;
@@ -2413,8 +3653,10 @@ window.__ModuleLoader__.load({
         padding: 6px 7px 3px;
         border: 0;
         border-radius: 6px;
-        background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1));
-        color: var(--dsw-alias-label-secondary);
+        /* Same wash as the session rows, so the group title sits on the list
+           instead of on a solid band. */
+        background: color-mix(in srgb, var(--sc-accent, currentColor) 5%, transparent);
+        color: var(--sc-text, var(--dsw-alias-label-secondary));
         font: inherit;
         font-size: 12px;
         font-weight: 600;
@@ -2422,7 +3664,7 @@ window.__ModuleLoader__.load({
         cursor: pointer;
       }
       .sc-groupHead:hover {
-        color: var(--dsw-alias-label-primary);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
       }
       .sc-groupHead:focus-visible {
         outline: 2px solid var(--dsw-focus-ring-color, var(--sc-calendar-accent));
@@ -2431,7 +3673,7 @@ window.__ModuleLoader__.load({
       .sc-groupChevron {
         flex: none;
         display: inline-flex;
-        color: var(--dsw-alias-label-tertiary);
+        color: var(--sc-text-dim, var(--dsw-alias-label-tertiary));
         transform: rotate(90deg);
         transition: transform 120ms ease;
       }
@@ -2458,11 +3700,11 @@ window.__ModuleLoader__.load({
         width: 100%;
         padding: 4px 8px;
         box-sizing: border-box;
-        border: 1px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12));
+        border: 1px solid var(--sc-border, var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.12)));
         border-color: color-mix(in srgb, var(--sc-accent, currentColor) 42%, transparent);
         border-radius: 9px;
         background: color-mix(in srgb, var(--sc-accent, currentColor) 5%, transparent);
-        color: var(--dsw-alias-label-primary);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         font: inherit;
         font-size: 13.5px;
         text-align: left;
@@ -2478,7 +3720,7 @@ window.__ModuleLoader__.load({
       .sc-rowTime {
         flex: none;
         font-size: 11px;
-        color: var(--dsw-alias-label-secondary);
+        color: var(--sc-text, var(--dsw-alias-label-secondary));
         font-variant-numeric: tabular-nums;
       }
       .sc-note {
@@ -2488,23 +3730,23 @@ window.__ModuleLoader__.load({
         margin: auto 0;
         padding: 18px 16px 20px;
         text-align: center;
-        color: var(--dsw-alias-label-secondary);
+        color: var(--sc-text, var(--dsw-alias-label-secondary));
         font-size: 12.5px;
       }
       .sc-note strong {
         display: block;
         margin-bottom: 4px;
-        color: var(--dsw-alias-label-primary);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         font-weight: 600;
       }
       .sc-retry {
         margin-top: 10px;
         height: 28px;
         padding: 0 12px;
-        border: 0.5px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+        border: 0.5px solid var(--sc-border, var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1)));
         border-radius: 8px;
         background: transparent;
-        color: var(--dsw-alias-label-primary);
+        color: var(--sc-text-strong, var(--dsw-alias-label-primary));
         font: inherit;
         font-size: 12px;
         cursor: pointer;

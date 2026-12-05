@@ -26,12 +26,21 @@ Clicking a row opens that session, and the switch remembers your last choice.
 
 ## Appearance
 
-The cog beside the month opens the look editor, attached flush to the calendar's side (to the left when there is no room on the right):
+The **gear button** in the title row opens the editor, attached to the calendar as one shape (it flips to the left side when there is no room on the right). Top to bottom:
 
-- **Background**: `Default` keeps the host's own menu surface; `Colour` offers any colour with a 0–100% opacity; `Photo` takes a local image (downscaled to 1600px, kept on this machine) with its own opacity.
-- **Workspace colours**: the colour family is an editable list — a picker plus a hex field per colour, add or remove (2–12). The derivation rule is unchanged (step through evenly when the count divides, otherwise resample along the family); only the family is yours now.
-- **Profiles**: edits apply live; save to the current profile, save as a new one, delete, and switch between them in the dropdown. Each section has its own "reset", returning to the 1.1.2 defaults.
-- Settings stay in this browser's localStorage: nothing is uploaded and no session is written.
+- **Plugin button**: icon colour, text colour, border and background of the sidebar entry are separate, each with its own 默认 button.
+- **Background**: `Colour` picks any colour at 0–100% opacity (the button next to it returns to the theme surface); `Photo` takes a local image with **zoom (100–300%)**, **position** (drag in the framing square, arrow keys to nudge, wheel to zoom, ↺ to centre it) and its own **opacity**. The thumbnail on the left only shows the chosen photo — click it to replace it.
+- **Theme colours**: border, text and selected colours in one row; click a label to reset it. The font is a searchable dropdown (Chinese, pinyin and English all match; each family offers Regular/Light/Medium/Semibold/Bold; the last three picks stay on top).
+- **Colour family**: a horizontal strip of swatches; click one to pick it (it gets a ring), then use `+` `−` `‹` `›` to add, remove and reorder (2–12 colours); `Default` restores the shipped family. The rules that derive workspace colours are unchanged — only the base palette comes from you.
+- **Profiles**: edits apply live; save to the current profile, save as a new one, rename, delete, and switch from the dropdown.
+
+## Appearance notes
+
+- **Settings live on this machine** in `localStorage` (key `dsh-session-calendar/settings/v1`). Nothing is uploaded and no session is written. Another machine (or clearing site data) starts from the default look.
+- **A profile stores the whole look**: background mode, colour, opacity, photo, photo opacity, position and zoom, colour family, font and weight, and the three entry colours travel together.
+- **Photos are compressed before storage**: longest edge 2400px, WebP 0.92 (JPEG 0.9 where WebP is unsupported). Every profile keeps its own copy and `localStorage` is usually about 5MB, so many photos or many profiles with photos may not fit — a failed write is skipped silently.
+- **The photo sits on the colour wash**: it is blended with the colour and opacity set in colour mode, so those values affect photo mode too.
+- **The font only affects this plugin** (the calendar window and the sidebar entry), never the rest of DSH. Differences in a font's own vertical padding are normalised, but different families still look slightly different in size.
 
 ## Workspace colours
 
