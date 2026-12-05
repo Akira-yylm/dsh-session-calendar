@@ -25,11 +25,50 @@
  * throwing so the browser can show its own retry state.
  */
 
-/** `webServer` carries the route; `sessionPersistence` owns the headers. */
+/** `webServer` carries the routes; `sessionPersistence` owns the headers. */
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { homedir } from 'node:os'
+
 export const inject = ['webServer', 'sessionPersistence']
 
 /** Same-origin path the Client half fetches. */
 const ROUTE_PATH = '/dsh-session-calendar/created.json'
+
+/**
+ * Appearance settings, kept in a file instead of the browser.
+ *
+ * Desktop starts the Web application on an ephemeral port (`--port 0`), so
+ * every launch has a new origin — and `localStorage` is per origin. Storing the
+ * look here keeps it across restarts, plugin reinstalls and port changes.
+ */
+const SETTINGS_PATH = '/dsh-session-calendar/settings.json'
+
+/** Where the settings file lives: stable across runs, beside DSH's own storage. */
+function settingsFile() {
+  const home = process.env.DSH_HOME ?? homedir() + '/.dsh'
+  return home + '/storages/session-calendar/settings.json'
+}
+
+/** The stored settings, or null when nothing has been saved yet. */
+async function readSettingsFile() {
+  try {
+    const text = await readFile(settingsFile(), 'utf8')
+    const parsed = JSON.parse(text)
+    return parsed !== null && typeof parsed === 'object' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+/** Write atomically: a crash mid-write must not leave a half file behind. */
+async function writeSettingsFile(value) {
+  const file = settingsFile()
+  await mkdir(dirname(file), { recursive: true })
+  const temporary = file + '.tmp'
+  await writeFile(temporary, JSON.stringify(value), 'utf8')
+  await rename(temporary, file)
+}
 
 /** Wire version of the response body. */
 const WIRE_VERSION = 2
@@ -193,5 +232,43 @@ export function apply(ctx) {
       },
     }),
     'session-calendar: creation-time route',
+  )
+
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: 'exact',
+      path: SETTINGS_PATH,
+      resource: async (request, peer) => {
+        if (peer !== undefined && peer.principal?.kind !== 'owner') {
+          return new Response(null, { status: 403 })
+        }
+        const method = request.method
+        if (method === 'GET' || method === 'HEAD') {
+          return json({ version: 1, settings: await readSettingsFile() })
+        }
+        if (method === 'PUT' || method === 'POST') {
+          let body
+          try {
+            body = await request.json()
+          } catch {
+            return json({ version: 1, error: 'invalid JSON' }, 400)
+          }
+          if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+            return json({ version: 1, error: 'expected an object' }, 400)
+          }
+          if (JSON.stringify(body).length > 8_000_000) {
+            return json({ version: 1, error: 'too large' }, 413)
+          }
+          try {
+            await writeSettingsFile(body)
+            return json({ version: 1, ok: true })
+          } catch (error) {
+            return json({ version: 1, error: error instanceof Error ? error.message : String(error) }, 500)
+          }
+        }
+        return new Response(null, { status: 405, headers: { allow: 'GET, HEAD, PUT, POST' } })
+      },
+    }),
+    'session-calendar: settings route',
   )
 }

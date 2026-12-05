@@ -36,7 +36,8 @@ The **gear button** in the title row opens the editor, attached to the calendar 
 
 ## Appearance notes
 
-- **Settings live on this machine** in `localStorage` (key `dsh-session-calendar/settings/v1`). Nothing is uploaded and no session is written. Another machine (or clearing site data) starts from the default look.
+- **Settings live in a local file**: `~/.dsh/storages/session-calendar/settings.json`, written atomically by the plugin's Host half through `GET/PUT /dsh-session-calendar/settings.json`. Nothing is uploaded and no session is written.
+  Desktop runs the Web application on a random port each launch, so browser `localStorage` (key `dsh-session-calendar/settings/v1`) is only a **cache**: the cache paints first, then the file takes over; a local copy is migrated up when the file does not exist yet. **Restarting DSH, reinstalling the plugin or changing the port does not lose the look**; delete the file to start from the defaults.
 - **A profile stores the whole look**: background mode, colour, opacity, photo, photo opacity, position and zoom, colour family, font and weight, and the three entry colours travel together.
 - **Photos are compressed before storage**: longest edge 2400px, WebP 0.92 (JPEG 0.9 where WebP is unsupported). Every profile keeps its own copy and `localStorage` is usually about 5MB, so many photos or many profiles with photos may not fit — a failed write is skipped silently.
 - **The photo sits on the colour wash**: it is blended with the colour and opacity set in colour mode, so those values affect photo mode too.

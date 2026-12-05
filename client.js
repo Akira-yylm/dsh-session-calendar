@@ -468,6 +468,12 @@ window.__ModuleLoader__.load({
     // ---------------------------------------------------------------------
 
     const SETTINGS_KEY = 'dsh-session-calendar/settings/v1'
+    /**
+     * The durable copy. Desktop serves the Web application from an ephemeral
+     * port, so `localStorage` (per origin) cannot outlive a restart; the Host
+     * half writes this same payload to a file instead.
+     */
+    const SETTINGS_ROUTE = '/dsh-session-calendar/settings.json'
 
     /** `{ active, draft, profiles }`; the draft is what the UI shows. */
     let settingsState = { active: '默认', draft: defaultSettings(), profiles: {} }
@@ -515,24 +521,28 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** Turn a stored payload (from the cache or the host file) into settings. */
+    function parseStored(parsed) {
+      const profiles = {}
+      if (parsed !== null && typeof parsed === 'object' && parsed.profiles !== null && typeof parsed.profiles === 'object') {
+        for (const [name, value] of Object.entries(parsed.profiles)) {
+          if (typeof name === 'string' && name !== '') profiles[name] = normaliseSettings(value)
+        }
+      }
+      return {
+        active: typeof parsed?.active === 'string' && parsed.active !== '' ? parsed.active : '默认',
+        draft: normaliseSettings(parsed?.draft),
+        profiles,
+      }
+    }
+
     function readSettings() {
       if (settingsLoaded) return
       settingsLoaded = true
       try {
         const raw = window.localStorage.getItem(SETTINGS_KEY)
         if (raw === null) return
-        const parsed = JSON.parse(raw)
-        const profiles = {}
-        if (parsed !== null && typeof parsed === 'object' && parsed.profiles !== null && typeof parsed.profiles === 'object') {
-          for (const [name, value] of Object.entries(parsed.profiles)) {
-            if (typeof name === 'string' && name !== '') profiles[name] = normaliseSettings(value)
-          }
-        }
-        settingsState = {
-          active: typeof parsed?.active === 'string' && parsed.active !== '' ? parsed.active : '默认',
-          draft: normaliseSettings(parsed?.draft),
-          profiles,
-        }
+        settingsState = parseStored(JSON.parse(raw))
       } catch {
         // Unreadable storage keeps the defaults; nothing else to do.
       }
@@ -541,16 +551,70 @@ window.__ModuleLoader__.load({
     let persistTimer = null
 
     /** Write the look back, coalesced: dragging a colour fires many changes. */
+    /** Copy the current settings to the Host file; failures only cost durability. */
+    function pushSettingsToHost() {
+      try {
+        const body = JSON.stringify(settingsState)
+        void fetch(SETTINGS_ROUTE, {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body,
+        }).catch(() => undefined)
+      } catch {
+        // No fetch (an unusual embed) — the cache still works.
+      }
+    }
+
     function persistSettings() {
       if (persistTimer !== null) return
       persistTimer = window.setTimeout(() => {
         persistTimer = null
+        const body = JSON.stringify(settingsState)
         try {
-          window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settingsState))
+          window.localStorage.setItem(SETTINGS_KEY, body)
         } catch {
-          // A full or blocked store only costs persistence.
+          // A full or blocked store only costs the cheap cache.
         }
+        pushSettingsToHost()
       }, 250)
+    }
+
+    /**
+     * Load the durable copy once at startup, and migrate an older local copy up
+     * when the file does not exist yet. The local read has already happened, so
+     * the UI can paint before this resolves.
+     */
+    let hostSettingsRead = false
+    async function syncSettingsWithHost() {
+      if (hostSettingsRead) return
+      hostSettingsRead = true
+      try {
+        const response = await fetch(SETTINGS_ROUTE, { cache: 'no-store', credentials: 'same-origin' })
+        if (!response.ok) return
+        const payload = await response.json()
+        const stored = payload !== null && typeof payload === 'object' ? payload.settings : null
+        if (stored !== null && typeof stored === 'object') {
+          settingsState = parseStored(stored)
+          publishSettings(settingsState)
+          return
+        }
+        // First run with this version: keep what this origin already has.
+        let local = null
+        try {
+          const raw = window.localStorage.getItem(SETTINGS_KEY)
+          if (raw !== null) local = JSON.parse(raw)
+        } catch {
+          local = null
+        }
+        if (local !== null && typeof local === 'object') {
+          settingsState = parseStored(local)
+          publishSettings(settingsState)
+          pushSettingsToHost()
+        }
+      } catch {
+        // An older Host without the route: stay on the browser copy.
+      }
     }
 
     function publishSettings(next) {
@@ -3782,6 +3846,11 @@ window.__ModuleLoader__.load({
     /** Mount both seats and their resources. */
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'session-calendar: dictionaries')
+
+      // Paint from the local cache immediately, then swap in the durable file
+      // once the Host answers (it survives restarts; the cache cannot).
+      readSettings()
+      void syncSettingsWithHost()
 
       // The sidebar row renders while the card is closed, so the shared
       // stylesheet lives beside both seats and is removed on dispose.

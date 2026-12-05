@@ -47,6 +47,7 @@ const localStorageStub = {
 globalThis.window = {
   localStorage: localStorageStub,
   addEventListener() {}, removeEventListener() {},
+  setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id),
   matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   innerWidth: 1280, innerHeight: 800,
   queryLocalFonts: undefined,
